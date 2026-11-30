@@ -27,7 +27,7 @@
 | `COWORK_STATUS.md`              | 設計AI                               | 現在状況・懸念事項（毎セッション更新）                                          |
 | `PROJECT_AI_WORKFLOW.md`        | 設計AI・実装統括AI                   | AI側の役割定義・DIR/REQ/RES駆動開発のルール（静的構造）。実装AIには読ませない   |
 | `PROJECT_CONSTITUTION.md`       | 実装AI（全員）                       | 絶対ルール（フレームワーク制限・責務分離・責務定義義務など）                    |
-| `PROJECT_ARCHITECTURE.md`       | 現場設計AI・実装統括AI（実装AIは計画立案時のみ） | 実装の見取り図（索引）。実装が進むごとに更新する                                |
+| `PROJECT_ARCHITECTURE.md`       | 現場設計AI・実装統括AI（実装AIは計画立案時のみ） | ソースを読み始めるための入口の地図（層の地図・責務の持ち主・ソースの引き方）。それが変わるときだけ更新する |
 | `PROJECT_MILESTONE.md`          | 発注者（人間）                       | Phase大番号の並び・機能バックログ。DIR策定（`Phase XX-00`）の材料               |
 | `PROJECT_PHASE_TRANSITION_CLEANUP.md` | 現場設計セッション             | フェイズ大番号移行時（例：Phase1→Phase2）に実行する、ドキュメント・実行ログの棚卸し定型プロセス |
 | `CLAUDE.md`（ルート）           | Claude Code（全セッション・全サブエージェントに自動で読み込まれる） | どのスキルに従うかの最小限の案内                          |
