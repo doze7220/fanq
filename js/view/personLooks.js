@@ -46,10 +46,10 @@ export const PERSON_LOOKS = Object.freeze([
 
 /**
  * 見た目の番号から、焼き付けに渡すパレット（共通の色と、その番号の髪・肌・上着・ズボンを合わせたもの）を作る。
- * 番号が表の数より大きいときは番号を回して使う（人数を増やして組が足りなくなると、同じ色の人が出る。足すときは PERSON_LOOKS に組を足す）。
+ * 番号 0 はプレイヤー専用で、いつも組 0。番号 1 以上は NPC の組（1〜20）の中で回して使う（NPC を21人以上にすると同じ色の人が出るが、プレイヤーと同じ色にはならない。足すときは PERSON_LOOKS に組を足す）。
  * @param {number} look 見た目の番号（0 以上の整数。0 はプレイヤー）
  * @returns {Record<string, string>} パレット（文字 → 色。h・s・j・p・o・e・b・w）
  */
 export function lookPalette(look) {
-  return { ...PERSON_COMMON_COLORS, ...PERSON_LOOKS[look % PERSON_LOOKS.length] };
+  return { ...PERSON_COMMON_COLORS, ...PERSON_LOOKS[look === 0 ? 0 : 1 + ((look - 1) % (PERSON_LOOKS.length - 1))] };
 }

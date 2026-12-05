@@ -27,10 +27,10 @@ const GALLERY_CELLS = Object.freeze([
   Object.freeze({ poseKey: 'idle', frame: 0, label: '待機' }),
   Object.freeze({ poseKey: 'walk', frame: 0, label: '歩き1' }),
   Object.freeze({ poseKey: 'walk', frame: 1, label: '歩き2' }),
-  Object.freeze({ poseKey: 'attack', frame: 0, label: 'パンチ' }),
-  Object.freeze({ poseKey: 'windup', frame: 0, label: '振りかぶり' }),
+  Object.freeze({ poseKey: 'attack', frame: 0, label: '攻撃' }),
+  Object.freeze({ poseKey: 'windup', frame: 0, label: 'C振りかぶり' }),
   Object.freeze({ poseKey: 'guard', frame: 0, label: 'ガード' }),
-  Object.freeze({ poseKey: 'flinch', frame: 0, label: 'のけぞり' }),
+  Object.freeze({ poseKey: 'flinch', frame: 0, label: '怯み' }),
   Object.freeze({ poseKey: 'winded', frame: 0, label: '息切れ' }),
   Object.freeze({ poseKey: 'down', frame: 0, label: 'ダウン' }),
 ]);

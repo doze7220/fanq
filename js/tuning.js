@@ -93,6 +93,7 @@ export const NPC = Object.freeze({
 /**
  * 開発モードの人の絵の一覧の並べ方の数値（画面のドット座標。文字の大きさだけ論理座標のピクセル）。
  * 横は動きの9コマ（歩きは2コマ）を colSpacing ごとに並べ、縦は見た目の番号ごとに右向き・左向きの2行を rowSpacing ごとに並べる。
+ * 縦に収まる条件：firstFootY + rowSpacing × (looks × 2 − 1) ≤ VIEW.dotsH（looks を 4 にすると最後の行の足元が 298 ドットになり画面の外に出る）。
  * @type {{ looks: number, colSpacing: number, rowSpacing: number, marginLeft: number, firstFootY: number, labelY: number, textSize: number }}
  */
 export const GALLERY = Object.freeze({
