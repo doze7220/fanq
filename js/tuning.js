@@ -22,3 +22,12 @@ export const BOOT = Object.freeze({
   /** 題名の文字の大きさ（ピクセル）。 */
   titleFontPx: 32,
 });
+
+/**
+ * 街の地図の数値。
+ * @type {{ tileDots: number }}
+ */
+export const TOWN = Object.freeze({
+  /** 地図の1マスの一辺（ドット）。 */
+  tileDots: 16,
+});
