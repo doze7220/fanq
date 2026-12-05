@@ -5,13 +5,14 @@
 import { Engine, Scene } from 'oz';
 import { SCREEN, VIEW } from '../tuning.js';
 import { LAYERS } from '../names.js';
-import { moveInput } from '../keymap.js';
+import { moveInput, DEBUG_KEYS } from '../keymap.js';
 import { createTown, stepTown } from '../rules/town.js';
 import { randomSeed } from '../rules/rng.js';
 import { cameraOrigin } from '../view/camera.js';
 import { drawInDepthOrder } from '../view/depthOrder.js';
 import { TownPainter } from '../view/townView.js';
 import { PersonPainter } from '../view/personView.js';
+import { PoseGalleryScene } from './poseGalleryScene.js';
 
 /** 画面の背景を塗る色（街の外・描き残しの下地）。 */
 const BACKDROP_COLOR = '#000';
@@ -38,6 +39,15 @@ export class TownScene extends Scene {
    */
   update(dt) {
     stepTown(this.town, moveInput((code) => Engine.isKeyDown(code)), dt);
+  }
+
+  /**
+   * 開発モードのときだけ、一覧のキーで人の絵の一覧のシーンを積む。
+   * @param {string} code KeyboardEvent.code
+   * @returns {void}
+   */
+  onKeyDown(code) {
+    if (Engine.debug && code === DEBUG_KEYS.poseGallery) Engine.pushScene(new PoseGalleryScene());
   }
 
   /**

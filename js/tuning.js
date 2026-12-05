@@ -89,3 +89,25 @@ export const NPC = Object.freeze({
   /** まっすぐ歩いて通れるかを確かめるときの、線の上の確かめる間隔（ドット）。 */
   lineCheckDots: 4,
 });
+
+/**
+ * 開発モードの人の絵の一覧の並べ方の数値（画面のドット座標。文字の大きさだけ論理座標のピクセル）。
+ * 横は動きの9コマ（歩きは2コマ）を colSpacing ごとに並べ、縦は見た目の番号ごとに右向き・左向きの2行を rowSpacing ごとに並べる。
+ * @type {{ looks: number, colSpacing: number, rowSpacing: number, marginLeft: number, firstFootY: number, labelY: number, textSize: number }}
+ */
+export const GALLERY = Object.freeze({
+  /** 並べる見た目の番号の数（番号 0 から 数えて この数だけ並べる）。 */
+  looks: 3,
+  /** 動きの列の間隔（ドット）。 */
+  colSpacing: 48,
+  /** 行の間隔（ドット）。人の絵の高さ（32）より少し広くする。 */
+  rowSpacing: 34,
+  /** 左端の余白（ドット）。 */
+  marginLeft: 24,
+  /** 最初の行の足元の y（ドット）。 */
+  firstFootY: 60,
+  /** 動きの名前を描く y（ドット。文字の下端の基準）。 */
+  labelY: 24,
+  /** 動きの名前の文字の大きさ（論理座標のピクセル）。 */
+  textSize: 14,
+});
