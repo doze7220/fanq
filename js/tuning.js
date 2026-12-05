@@ -15,6 +15,26 @@ export const SCREEN = Object.freeze({
 });
 
 /**
+ * ドット絵の拡大の数値。
+ * @type {{ scale: number }}
+ */
+export const PIXEL = Object.freeze({
+  /** 1ドットを論理解像度の何ピクセルで描くか。 */
+  scale: 2,
+});
+
+/**
+ * 画面1枚に映る街のドット数。VIEW × PIXEL.scale = SCREEN（480×2 = 960、270×2 = 540）になる値で書く。
+ * @type {{ dotsW: number, dotsH: number }}
+ */
+export const VIEW = Object.freeze({
+  /** 画面1枚の横のドット数。 */
+  dotsW: 480,
+  /** 画面1枚の縦のドット数。 */
+  dotsH: 270,
+});
+
+/**
  * 起動直後の仮のシーンの見た目の数値。
  * @type {{ titleFontPx: number }}
  */

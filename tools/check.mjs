@@ -103,7 +103,7 @@ export const RULES = deepFreeze({
     { from: 'oz/src/Assets.js', allow: ['oz/src/Sound.js'] },
     { from: 'oz/src/Ui*.js', allow: ['oz/src/Ui*.js'] },
     { from: 'oz/src/**', allow: [] },
-    { from: 'test/**', allow: ['js/rules/**', 'js/tuning.js', 'tools/**', 'node:*'] },
+    { from: 'test/**', allow: ['js/rules/**', 'js/view/**', 'js/tuning.js', 'tools/**', 'node:*'] },
     { from: 'tools/**', allow: ['tools/**', 'node:*'] },
   ],
   /** index.html が参照してよい先（ここに合わない参照先は違反）。 */

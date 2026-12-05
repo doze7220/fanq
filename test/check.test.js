@@ -75,6 +75,7 @@ test('importの向き: 置き場のファイルと層の地図に無いファイ
 
 test('importの向き: test/', () => {
   assert.equal(count('test/a.test.js', "import '../js/rules/a.js';\n", DEP), 0);
+  assert.equal(count('test/a.test.js', "import '../js/view/a.js';\n", DEP), 0);
   assert.equal(count('test/a.test.js', "import '../tools/check.mjs';\n", DEP), 0);
   assert.equal(count('test/a.test.js', "import 'node:test';\n", DEP), 0);
   assert.equal(count('test/a.test.js', "import '../oz/src/X.js';\n", DEP), 1);
