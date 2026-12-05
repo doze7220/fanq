@@ -8,7 +8,7 @@
  *
  * 【書き足す手順】決まりを変えるときは、下の表 RULES のこの項目を直す。
  *  - 開発資料1章の依存の向き・フォルダを変えたら DEPENDENCIES・HTML_ALLOWED_REFS（検査の対象のフォルダを足すなら SOURCE_ROOTS）。
- *  - 開発資料2章の責務の持ち主を足す・移したら FORBIDDEN_TOKENS の「責務の持ち主」の行（名前の値の置き場なら NAMES）。
+ *  - 開発資料2章の責務の持ち主を足す・移したら FORBIDDEN_TOKENS の「責務の持ち主」の行（名前の値の置き場なら NAMES、キーコードのような決まった形の文字列の持ち主なら FORBIDDEN_LITERALS）。
  *  - 憲法3章を変えたら FORBIDDEN_TOKENS の該当の行・REEXPORT_ONLY とこのコメントの「検査しないもの」。
  *    サンプルコードの目印の範囲は SAMPLE_MARKERS、目印の文字は SAMPLE_MARKER_TEXTS、責務定義の印・行数は HEAD。
  *  - ループと時間管理を担うモジュールを変えたら「時間の取得」の行の allowedIn。
@@ -38,6 +38,7 @@
  *  - URL の読み取り: `location?.search` のような ?. の書き方、window 以外の別名を経由した location。
  *  - 調整用の数値の直書き（js/tuning.js の外の数値）: 0・1・半分にする / 2・配列の添字のような調整でない数値と、調整用の数値をコードから見分けられないため。監査で見る。
  *  - 乱数: Math['random'] のような括弧の書き方・Math の別名を経由した呼び出し・crypto 以外の名前を経由した getRandomValues。
+ *  - キーコード: FORBIDDEN_LITERALS の形に入れていないキーコード（記号のキー Comma・Slash や Home・Delete など、別の意味の語と見分けにくいもの）、KeyboardEvent.key の形の値（'a'・' ' など、1文字の文字列と見分けられない）、組み立てた文字列・${} を含むテンプレート。別の意味でたまたま同じ文字列（例: 表示の文字 'Enter'）を書いた場合は違反になる。
  *  - 名前の値の直書き: 組み立てた文字列、タグ付きテンプレート（集めず、違反にもしない）、名前の値の置き場（js/names.js）の三項演算子の値（名前の値として集めない）、oz/ と test/。別の意味でたまたま同じ文字列を書いた場合は違反になる。
  *  - 各検査の細かい対象外は、tools/check*.mjs の各関数の JSDoc「対象にしないもの」に書いた。開発資料の検査は ``` の囲み・`>` の引用・横線で項目を区切る。
  *  - ドキュメントコメント: 4字下げ以上のメソッド、引数が複数行・引数の括弧の中に括弧を含むメソッド、test/ の定数、文字列の定数（各検査のドキュメントコメントに詳細）。
@@ -48,7 +49,7 @@ import { fileURLToPath } from 'node:url';
 import { matchGlob, scanJs } from './checkScan.mjs';
 import { checkDocComments, checkHead, checkReexportOnly, checkSampleMarkers, checkTestPlacement } from './checkSource.mjs';
 import { checkHtmlRefs, checkImports } from './checkDeps.mjs';
-import { checkForbiddenTokens, checkNameLiterals, collectNameValues } from './checkTokens.mjs';
+import { checkForbiddenLiterals, checkForbiddenTokens, checkNameLiterals, collectNameValues } from './checkTokens.mjs';
 import { checkArchitectureDoc } from './checkDocs.mjs';
 
 /**
@@ -206,6 +207,18 @@ export const RULES = deepFreeze({
       message: 'window 以外のグローバルには代入できません',
     },
   ],
+  /** 決まった場所の外で書いてはいけない決まった形の文字列（キーコードなど）。1行が1つの決まり。patterns は文字列リテラルの中身の全体に当てる。 */
+  FORBIDDEN_LITERALS: [
+    {
+      rule: '責務の持ち主',
+      scope: ['js/**'],
+      allowedIn: ['js/keymap.js'],
+      patterns: [
+        /^(?:Key[A-Z]|Digit[0-9]|Numpad[0-9A-Za-z]+|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-2])|(?:Shift|Control|Alt|Meta)(?:Left|Right)|Space|Enter|Escape|Tab|Backspace)$/,
+      ],
+      message: 'キーコードは js/keymap.js だけが持ちます',
+    },
+  ],
   /** 名前の値（置き場のファイルと、直書きを見張る範囲、違反の決まりの名前）。 */
   NAMES: { file: 'js/names.js', scope: ['js/**'], rule: '責務の持ち主' },
   /** 0字下げの const・let にもドキュメントコメントを求める範囲。 */
@@ -273,6 +286,9 @@ export function checkFiles(files) {
       if (dep) out.push(...checkImports(f, scan, dep.allow, RULES.IMPORT_MAP));
       for (const row of RULES.FORBIDDEN_TOKENS) {
         if (matchesAny(f.path, row.scope) && !matchesAny(f.path, row.allowedIn)) out.push(...checkForbiddenTokens(f, scan, row));
+      }
+      for (const row of RULES.FORBIDDEN_LITERALS) {
+        if (matchesAny(f.path, row.scope) && !matchesAny(f.path, row.allowedIn)) out.push(...checkForbiddenLiterals(f, scan, row));
       }
     } else if (RULES.HTML_FILES.includes(f.path)) {
       out.push(...checkHead(f, RULES.HEAD));

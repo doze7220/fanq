@@ -1,5 +1,5 @@
 /**
- * 責務: 語の検査。決まった場所の外で使ってはいけない語（コードの中だけ）と、名前の値の直書きを見つける。
+ * 責務: 語の検査。決まった場所の外で使ってはいけない語（コードの中だけ）と、名前の値・決まった形の文字列の直書きを見つける。
  * 語の一覧・ファイル名・範囲は持たず、検査の行（式・決まりの名前・説明）と名前の値は呼ぶ側から引数で受け取る。
  */
 import { lineOf } from './checkScan.mjs';
@@ -111,6 +111,36 @@ export function checkForbiddenTokens(file, scan, row) {
   }
   found.sort((a, b) => a.at - b.at);
   return found.map((f) => f.violation);
+}
+
+/**
+ * 決まった形の文字列（キーコードなど）を直書きした文字列リテラルを探す。文字列リテラル（引用符のもの、または `${` を含まないテンプレートリテラル）の
+ * 中身の全体が `row.patterns` のどれかに一致したら、決まりの名前 `row.rule`、中身 `row.message`＋当たった文字列の違反を1件出す。
+ * 判定の範囲: 文字列リテラルの中身の全体の一致だけ。一部が一致する文字列、組み立てた文字列（`'Key' + 'A'`）、`${}` を含むテンプレートは見ない。
+ * import・export の指定（`from '…'`・`import '…'`・`import('…')` の文字列）は除く。
+ * 対象にしないもの: タグ付きテンプレート・コメント・正規表現リテラルの中。中身のエスケープは解かず、元の文字のまま当てる。
+ * 別の意味でたまたま同じ形の文字列（表示の `'Enter'` など）を書いた場合も違反になる。
+ * 表の正規表現は `g` を除いた写しで `test` する（表の正規表現の `lastIndex` を変えない）。語の一覧・ファイル名・範囲（`scope`・`allowedIn`）は持たず、呼ぶ側が絞る。
+ * @param {import('./checkScan.mjs').SourceFile} file 検査するファイル（`path`・`text`）
+ * @param {import('./checkScan.mjs').JsScan} scan `file.text` を切り分けた結果
+ * @param {{ rule: string, patterns: RegExp[], message: string }} row 検査の行（`FORBIDDEN_LITERALS` の1行。`scope`・`allowedIn` は呼ぶ側で見る）
+ * @returns {import('./checkScan.mjs').Violation[]} 違反（出てきた順）
+ */
+export function checkForbiddenLiterals(file, scan, row) {
+  const violations = [];
+  const code = scan.code;
+  const patterns = row.patterns.map((p) => new RegExp(p.source, p.flags.replace(/[gy]/g, '')));
+  for (const lit of scan.literals) {
+    if (!isPlainString(code, lit) || isModuleSpecifier(code, lit)) continue;
+    if (!patterns.some((re) => re.test(lit.value))) continue;
+    violations.push({
+      path: file.path,
+      line: lineOf(file.text, lit.start),
+      rule: row.rule,
+      message: `${row.message}: ${shown(JSON.stringify(lit.value))}`,
+    });
+  }
+  return violations;
 }
 
 /**
