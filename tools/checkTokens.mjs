@@ -120,7 +120,7 @@ export function checkForbiddenTokens(file, scan, row) {
  * import・export の指定（`from '…'`・`import '…'`・`import('…')` の文字列）は除く。
  * 対象にしないもの: タグ付きテンプレート・コメント・正規表現リテラルの中。中身のエスケープは解かず、元の文字のまま当てる。
  * 別の意味でたまたま同じ形の文字列（表示の `'Enter'` など）を書いた場合も違反になる。
- * 表の正規表現は `g` を除いた写しで `test` する（表の正規表現の `lastIndex` を変えない）。語の一覧・ファイル名・範囲（`scope`・`allowedIn`）は持たず、呼ぶ側が絞る。
+ * 表の正規表現は `g`・`y` を除いた写しで `test` する（表の正規表現の `lastIndex` を変えない）。語の一覧・ファイル名・範囲（`scope`・`allowedIn`）は持たず、呼ぶ側が絞る。
  * @param {import('./checkScan.mjs').SourceFile} file 検査するファイル（`path`・`text`）
  * @param {import('./checkScan.mjs').JsScan} scan `file.text` を切り分けた結果
  * @param {{ rule: string, patterns: RegExp[], message: string }} row 検査の行（`FORBIDDEN_LITERALS` の1行。`scope`・`allowedIn` は呼ぶ側で見る）
