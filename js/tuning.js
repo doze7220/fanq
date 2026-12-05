@@ -31,3 +31,14 @@ export const TOWN = Object.freeze({
   /** 地図の1マスの一辺（ドット）。 */
   tileDots: 16,
 });
+
+/**
+ * 人（プレイヤー・NPC）の足元の数値。
+ * @type {{ footHalfWidth: number, footHeight: number }}
+ */
+export const PERSON = Object.freeze({
+  /** 足元の四角の横幅の半分（ドット）。足元の点から左右にこれだけ広がる。 */
+  footHalfWidth: 5,
+  /** 足元の四角の高さ（ドット）。足元の点から上にこれだけ広がる。 */
+  footHeight: 4,
+});
