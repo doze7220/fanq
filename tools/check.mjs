@@ -7,7 +7,7 @@
  * 違反があれば `パス:行 決まりの名前: 中身` を1件1行で出して終了コード 1。
  *
  * 【書き足す手順】決まりを変えるときは、下の表 RULES のこの項目を直す。
- *  - 開発資料1章の依存の向き・フォルダを変えたら DEPENDENCIES・HTML_FORBIDDEN_REFS（検査の対象のフォルダを足すなら SOURCE_ROOTS）。
+ *  - 開発資料1章の依存の向き・フォルダを変えたら DEPENDENCIES・HTML_ALLOWED_REFS（検査の対象のフォルダを足すなら SOURCE_ROOTS）。
  *  - 開発資料2章の責務の持ち主を足す・移したら FORBIDDEN_TOKENS の「責務の持ち主」の行（名前の値の置き場なら NAMES）。
  *  - 憲法3章を変えたら FORBIDDEN_TOKENS の該当の行・REEXPORT_ONLY とこのコメントの「検査しないもの」。
  *    サンプルコードの目印の範囲は SAMPLE_MARKERS、目印の文字は SAMPLE_MARKER_TEXTS、責務定義の印・行数は HEAD。
@@ -19,7 +19,7 @@
  *  - 開発資料の分冊の名前（PROJECT_ARCHITECTURE_<領域>.md）を変えたら DOC_FILE_PATTERN。
  *  - ルートの HTML の入口（index.html のような起動ページ）を足したら HTML_FILES。
  *  - 語の式を書くときは、語の前後に区切り (?<![\w$]) と (?![\w$]) を付ける（\b は $ を語の文字として扱わない）。
- *    前に `.` を許さないのは、`Storage`・`location`・`window`（windowへの追加の行）のように、`.` の後ろの同名のプロパティを使っていても違反にしない語だけ。
+ *    前に `.` を許さないのは、`location`・`window`（windowへの追加の行）のように、`.` の後ろの同名のプロパティを使っていても違反にしない語だけ。
  *  - 決まりを足した・変えたときは、test/check.test.js に違反あり・なしのテストを足す。
  *
  * 【検査しないもの（判定できない・迷うものは拾わない側に倒している）】
@@ -36,7 +36,8 @@
  *  - windowへの追加: window[…] の括弧の中に ] を含む書き方（window[a[0]] = 1）、window を別名にした代入、Object.defineProperty(globalThis, …) などの別の経路。
  *  - テストのグローバル: Object.defineProperty(globalThis, '…') の名前の判定。
  *  - URL の読み取り: `location?.search` のような ?. の書き方、window 以外の別名を経由した location。
- *  - Sound の音量: Sound の別名・分割代入を経由した代入、Object.assign(Sound, …)。
+ *  - 調整用の数値の直書き（js/tuning.js の外の数値）: 0・1・半分にする / 2・配列の添字のような調整でない数値と、調整用の数値をコードから見分けられないため。監査で見る。
+ *  - 乱数: Math['random'] のような括弧の書き方・Math の別名を経由した呼び出し・crypto 以外の名前を経由した getRandomValues。
  *  - 名前の値の直書き: 組み立てた文字列、タグ付きテンプレート（集めず、違反にもしない）、名前の値の置き場（js/names.js）の三項演算子の値（名前の値として集めない）、oz/ と test/。別の意味でたまたま同じ文字列を書いた場合は違反になる。
  *  - 各検査の細かい対象外は、tools/check*.mjs の各関数の JSDoc「対象にしないもの」に書いた。開発資料の検査は ``` の囲み・`>` の引用・横線で項目を区切る。
  *  - ドキュメントコメント: 4字下げ以上のメソッド、引数が複数行・引数の括弧の中に括弧を含むメソッド、test/ の定数、文字列の定数（各検査のドキュメントコメントに詳細）。
@@ -84,17 +85,27 @@ export const RULES = deepFreeze({
   IMPORT_MAP: { 'oz': 'oz/index.js', 'assets/': 'assets/' },
   /** import の向き。上から順に、import する側のパスに最初に合った行を使う（どの行にも合わないファイルは見ない）。 */
   DEPENDENCIES: [
-    { from: 'js/**', allow: ['oz/index.js', 'js/**', 'assets/**'] },
+    { from: 'js/main.js', allow: ['js/scenes/**', 'js/names.js', 'js/tuning.js', 'oz/index.js'] },
+    {
+      from: 'js/scenes/**',
+      allow: ['js/scenes/**', 'js/rules/**', 'js/view/**', 'js/tuning.js', 'js/names.js', 'js/keymap.js', 'oz/index.js', 'assets/**'],
+    },
+    { from: 'js/view/**', allow: ['js/view/**', 'js/tuning.js', 'js/names.js', 'oz/index.js', 'assets/**'] },
+    { from: 'js/rules/**', allow: ['js/rules/**', 'js/tuning.js'] },
+    { from: 'js/tuning.js', allow: [] },
+    { from: 'js/names.js', allow: [] },
+    { from: 'js/keymap.js', allow: [] },
+    { from: 'js/**', allow: [] },
     { from: 'oz/index.js', allow: ['oz/src/**'] },
     { from: 'oz/src/Engine.js', allow: ['oz/src/**'] },
     { from: 'oz/src/Assets.js', allow: ['oz/src/Sound.js'] },
     { from: 'oz/src/Ui*.js', allow: ['oz/src/Ui*.js'] },
     { from: 'oz/src/**', allow: [] },
-    { from: 'test/**', allow: ['oz/src/**', 'tools/**', 'node:*'] },
+    { from: 'test/**', allow: ['js/rules/**', 'js/tuning.js', 'tools/**', 'node:*'] },
     { from: 'tools/**', allow: ['tools/**', 'node:*'] },
   ],
-  /** index.html が参照してはいけない先。 */
-  HTML_FORBIDDEN_REFS: ['test/**', 'tools/**'],
+  /** index.html が参照してよい先（ここに合わない参照先は違反）。 */
+  HTML_ALLOWED_REFS: ['js/main.js', 'oz/**', 'assets/**'],
   /** 決まった場所の外で使ってはいけない語（コードの中だけ）。1行が1つの決まり。 */
   FORBIDDEN_TOKENS: [
     {
@@ -125,17 +136,13 @@ export const RULES = deepFreeze({
     },
     {
       rule: '責務の持ち主',
-      scope: ['oz/**', 'js/**'],
-      allowedIn: ['oz/src/Storage.js', 'oz/index.js', 'js/scenes/soundSettings.js'],
-      patterns: [/(?<![\w$.])Storage(?![\w$])/g],
-      message: 'Storage の呼び出しは js/scenes/soundSettings.js だけが持ちます',
-    },
-    {
-      rule: '責務の持ち主',
-      scope: ['oz/**', 'js/**'],
-      allowedIn: ['oz/src/Sound.js', 'js/scenes/soundSettings.js'],
-      patterns: [/(?<![\w$])Sound\s*\.\s*(?:masterVolume|bgmVolume|seVolume)\s*(?:[-+*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=(?![=>])/g],
-      message: 'Sound の音量・ミュートへの代入は js/scenes/soundSettings.js だけが持ちます',
+      scope: ['js/**'],
+      allowedIn: ['js/rules/rng.js'],
+      patterns: [
+        /(?<![\w$])Math\s*\.\s*random(?![\w$])/g,
+        /(?<![\w$])crypto\s*\.\s*(?:getRandomValues|randomUUID)(?![\w$])/g,
+      ],
+      message: '乱数を引くのは js/rules/rng.js だけが持ちます',
     },
     {
       rule: '利用側の基礎処理',
@@ -269,7 +276,7 @@ export function checkFiles(files) {
       }
     } else if (RULES.HTML_FILES.includes(f.path)) {
       out.push(...checkHead(f, RULES.HEAD));
-      out.push(...checkHtmlRefs(f, RULES.HTML_FORBIDDEN_REFS));
+      out.push(...checkHtmlRefs(f, RULES.HTML_ALLOWED_REFS));
     } else if (RULES.DOC_FILE_PATTERN.test(f.path)) {
       out.push(...checkArchitectureDoc(f, RULES.DOC_LIMITS));
     }

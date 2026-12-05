@@ -1,6 +1,6 @@
 /**
  * 責務: import の向きの検査。import の指定の取り出し、指定からリポジトリ内のパスへの解決、許された向きとの照合、index.html の参照先の検査を行う。
- * フォルダ名・ファイル名・許される向きの表は持たず、許される先・import map・禁止の範囲は呼ぶ側から引数で受け取る。
+ * フォルダ名・ファイル名・許される向きの表は持たず、許される先・import map・index.html が参照してよい範囲は呼ぶ側から引数で受け取る。
  */
 import { posix } from 'node:path';
 import { lineOf, matchGlob } from './checkScan.mjs';
@@ -232,16 +232,16 @@ function normalizeHtmlRef(value) {
 }
 
 /**
- * index.html のような HTML の参照先が、参照してはいけない範囲に当たらないか検査する（決まりの名前 `importの向き`）。
+ * index.html のような HTML の参照先が、参照してよい範囲の中にあるか検査する（決まりの名前 `importの向き`）。
  * 見る値: 開始タグの `src="…"`・`href="…"` と、`<script type="importmap">` の JSON の `imports` の値（`<SCRIPT TYPE="importmap">` のような大文字と、引用符の無い `<script type=importmap>` も見る。`type` の値が `importmap-x` のようなものは import map として扱わない）。
  * 対象にしないもの: HTML コメントの中、スキーム付きの URL、`>` を含む属性値のタグ（引用符の無い値と大文字の属性名は見る）、JSON として読めない import map、`scopes`、
  * `<script>` の中身の JS の `import`。
  * 属性値の中に書いた `src=`・`href=` の文字も参照として読む（例: `<a title="see src=test/a.js">` は違反になる。属性の区切りまでは見分けない）。
  * @param {import('./checkScan.mjs').SourceFile} file 検査する HTML
- * @param {string[]} forbidden 参照してはいけない範囲のパターン（glob）
+ * @param {string[]} allowed 参照してよい範囲のパターン（glob。どれにも合わない参照先が違反）
  * @returns {import('./checkScan.mjs').Violation[]} 違反の一覧
  */
-export function checkHtmlRefs(file, forbidden) {
+export function checkHtmlRefs(file, allowed) {
   const text = blankHtmlComments(file.text);
   const violations = [];
   /**
@@ -253,13 +253,12 @@ export function checkHtmlRefs(file, forbidden) {
   const judge = (value, index) => {
     const ref = normalizeHtmlRef(value);
     if (ref === null) return;
-    const hit = forbidden.find((glob) => matchGlob(ref, glob));
-    if (hit === undefined) return;
+    if (allowed.some((glob) => matchGlob(ref, glob))) return;
     violations.push({
       path: file.path,
       line: lineOf(text, index),
       rule: RULE_DEPS,
-      message: `参照先 '${value}'（${ref}）は参照してはいけない範囲 ${hit} にあります`,
+      message: `参照先 '${value}'（${ref}）は参照してよい範囲（${allowed.join('・')}）の外にあります`,
     });
   };
 
