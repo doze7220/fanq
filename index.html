@@ -1,0 +1,28 @@
+<!-- 責務: エンジンを起動するページ。import map、アイコンの指定、canvas、js/main.js の読み込み、中央寄せと黒い余白のCSS、スマートフォンでの拡大・選択の抑止を定義する。 -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>OZ Engine</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/icon/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./assets/icon/icon-512.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icon/apple-touch-icon-180.png">
+  <script type="importmap">
+    { "imports": { "oz": "./oz/index.js", "assets/": "./assets/" } }
+  </script>
+  <style>
+    html, body {
+      margin: 0; height: 100%; background: #000; overflow: hidden;
+      touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    }
+    body { display: flex; align-items: center; justify-content: center; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas></canvas>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
