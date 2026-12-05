@@ -44,3 +44,28 @@ export const PERSON = Object.freeze({
   /** プレイヤーの歩く速さ（ドット／秒）。 */
   walkSpeed: 72,
 });
+
+/**
+ * NPC の人数・歩く速さと、うろつきの数値。
+ * @type {{ count: number, walkSpeed: number, restMinMs: number, restMaxMs: number, arriveDots: number, stuckMs: number, maxWalkMs: number, pickTries: number, lineCheckDots: number }}
+ */
+export const NPC = Object.freeze({
+  /** NPC の人数。 */
+  count: 20,
+  /** NPC の歩く速さ（ドット／秒）。 */
+  walkSpeed: 40,
+  /** 行き先に着いて止まる時間の最小（ミリ秒）。 */
+  restMinMs: 800,
+  /** 行き先に着いて止まる時間の最大（ミリ秒）。 */
+  restMaxMs: 3000,
+  /** 行き先に着いたと見なす距離（ドット。軸ごとの差がこれ以内）。 */
+  arriveDots: 2,
+  /** 歩きが止められ続けたらあきらめて行き先を選び直すまでの時間（ミリ秒）。 */
+  stuckMs: 500,
+  /** 1つの行き先に向かって歩き続ける時間の上限（ミリ秒）。超えたら選び直す。 */
+  maxWalkMs: 8000,
+  /** 行き先を選ぶとき、まっすぐ歩いて通れるものが見つかるまで引き直す回数の上限。 */
+  pickTries: 8,
+  /** まっすぐ歩いて通れるかを確かめるときの、線の上の確かめる間隔（ドット）。 */
+  lineCheckDots: 4,
+});
