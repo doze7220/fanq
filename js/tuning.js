@@ -33,12 +33,14 @@ export const TOWN = Object.freeze({
 });
 
 /**
- * 人（プレイヤー・NPC）の足元の数値。
- * @type {{ footHalfWidth: number, footHeight: number }}
+ * 人（プレイヤー・NPC）の足元の数値と、プレイヤーの歩く速さ。
+ * @type {{ footHalfWidth: number, footHeight: number, walkSpeed: number }}
  */
 export const PERSON = Object.freeze({
   /** 足元の四角の横幅の半分（ドット）。足元の点から左右にこれだけ広がる。 */
   footHalfWidth: 5,
   /** 足元の四角の高さ（ドット）。足元の点から上にこれだけ広がる。 */
   footHeight: 4,
+  /** プレイヤーの歩く速さ（ドット／秒）。 */
+  walkSpeed: 72,
 });
