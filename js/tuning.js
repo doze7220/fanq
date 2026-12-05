@@ -66,6 +66,15 @@ export const PERSON = Object.freeze({
 });
 
 /**
+ * 人の絵の見せ方の数値。
+ * @type {{ stepDots: number }}
+ */
+export const PERSON_VIEW = Object.freeze({
+  /** 歩きの絵のコマを切り替える歩いた距離（ドット）。この距離を歩くごとに足を開いた形と閉じた形が入れ替わる。 */
+  stepDots: 6,
+});
+
+/**
  * NPC の人数・歩く速さと、うろつきの数値。
  * @type {{ count: number, walkSpeed: number, restMinMs: number, restMaxMs: number, arriveDots: number, stuckMs: number, maxWalkMs: number, pickTries: number, lineCheckDots: number }}
  */
