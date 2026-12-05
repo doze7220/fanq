@@ -26,7 +26,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 │   ├── keymap.js   キーの割り当ての置き場（何も import しない）
 │   ├── rules/      ゲームのルール（状態と計算）。oz・DOM・Canvas に依存せず、Node だけで動く
 │   ├── scenes/     シーン（Scene の継承）。rules の状態を描き、入力を rules への操作に置き換える
-│   └── view/       描画の部品（スプライトの描き方・カメラなど、複数のシーンで使うもの）
+│   └── view/       描画の部品（ドット絵のデータと焼き付け・カメラ・奥行きの順の描画・街と人の描き方など、シーンが描くときに使うもの。1つのシーンだけが使うものも置く）
 ├── oz/             OZ Engine（配布物。変更しない）
 ├── assets/         画像・音・スプライトJS（スクリプトの生成物を含む）
 ├── test/           自動テスト（node:test。test/<名前>.test.js）
@@ -43,7 +43,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
   * `js/scenes/` → `js/scenes/`・`js/rules/`・`js/view/`・`js/tuning.js`・`js/names.js`・`js/keymap.js`・`oz`・`assets/`
   * `js/view/` → `js/view/`・`js/tuning.js`・`js/names.js`・`oz`・`assets/`
   * `js/rules/` → `js/rules/`・`js/tuning.js`
-  * `test/` → `js/rules/`・`js/tuning.js`・`tools/`・`node:*`
+  * `test/` → `js/rules/`・`js/view/`（`oz` を import しないものだけ）・`js/tuning.js`・`tools/`・`node:*`
   * `tools/` → `tools/`・`node:*`
 * `index.html` が読むのは `js/main.js`・`oz/`・`assets/` だけ。`test/`・`tools/` を読まない。
 
@@ -58,6 +58,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 * キーの割り当て（キーコードからゲームの操作への対応） → `js/keymap.js` だけ（ほかでキーコードを書かない）
 * 名前の値（アセット名・レイヤー名） → `js/names.js` だけ（ほかで名前の文字列を直書きしない）
 * URL の読み取り（開発モードの判定） → `js/main.js` だけ
+* 街の通れる所の判定 → マス1つが通れるか（記号の表の solid・建物の裏の帯）は `js/rules/townMap.js` の `isSolidTile` だけ、人の足元の四角が立てるか（建物・置き物・街の外の当たり）と当たりを考えた移動は `js/rules/walkable.js` だけ（ほかで記号の表の solid を見て通れるかを判断しない）
 
 ---
 
