@@ -106,10 +106,10 @@ function tickUntil(town, view, done, maxTicks) {
  * @returns {object[]} 材料
  */
 function materialOf(people) {
-  return people.map((p) => ({ stats: p.stats, style: p.style, hp: p.hp, stamina: p.stamina }));
+  return people.map((p) => ({ stats: p.stats, style: p.style, hp: p.hp }));
 }
 
-test('NPC 同士が見せ合い、受ければその場で決着する（画面が無いとき）。HP・スタミナの書き戻し・コイン・勝ち数と負け数・順位が起きる', () => {
+test('NPC 同士が見せ合い、受ければその場で決着する（画面が無いとき）。HP の書き戻し・コイン・勝ち数と負け数・順位が起きる', () => {
   const town = makeTown(3, 3);
   const before = town.people.slice(1).map((p) => ({ coins: p.coins }));
   const ticks = tickUntil(town, null, () => totalWins(town) > 0, 6000);
@@ -198,9 +198,7 @@ test('画面の中（二人とも映っている）では進行中のファイ�
   }
   assert.equal(town.streetFights.length, 0, '決着していない');
   assert.equal(from.hp, expected.fighters[0].hp);
-  assert.equal(from.stamina, expected.fighters[0].stamina);
   assert.equal(to.hp, expected.fighters[1].hp);
-  assert.equal(to.stamina, expected.fighters[1].stamina);
   assert.equal(town.exchange.offers.length, 0);
   if (expected.winner === null) {
     assert.deepEqual([from.coins, to.coins], coinsBefore);

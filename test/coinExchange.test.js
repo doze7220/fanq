@@ -26,7 +26,7 @@ import {
 } from '../js/rules/coinExchange.js';
 
 /**
- * 戦う人を作る（HP・スタミナは満タン、所持コインは COIN.startCoins）。
+ * 戦う人を作る（HP は満タン、所持コインは COIN.startCoins）。
  * @param {number} id 番号
  * @param {number} x 足元のx
  * @param {number} y 足元のy
@@ -34,12 +34,11 @@ import {
  * @returns {object} 人
  */
 function fighter(id, x, y, facing = 'right') {
-  const stats = { maxHp: 100, power: 10, maxStamina: 60 };
+  const stats = { maxHp: 100, power: 10 };
   return {
     ...createPerson({ id, x, y, look: 1, facing }),
     stats,
     hp: stats.maxHp,
-    stamina: stats.maxStamina,
     coins: COIN.startCoins,
   };
 }
@@ -103,15 +102,14 @@ test('showCoin: やり取りの途中の人は見せられず、見せている�
   assert.equal(ex.offers.length, 1);
 });
 
-test('canAcceptFight: ちょうど割合・コイン1枚なら真、HP未満・スタミナ未満・コイン0枚のどれか1つで偽', () => {
+test('canAcceptFight: ちょうど割合・コイン1枚なら真、HP未満・コイン0枚のどちらか1つで偽。スタミナの項目が無くても受けられる', () => {
   const p = fighter(1, 0, 0);
   p.hp = p.stats.maxHp * COIN.acceptHpRatio;
-  p.stamina = p.stats.maxStamina * COIN.acceptStaminaRatio;
   p.coins = 1;
   assert.equal(canAcceptFight(p), true);
   assert.equal(canAcceptFight({ ...p, hp: p.hp - 1 }), false);
-  assert.equal(canAcceptFight({ ...p, stamina: p.stamina - 1 }), false);
   assert.equal(canAcceptFight({ ...p, coins: 0 }), false);
+  assert.equal('stamina' in p, false);
 });
 
 test('コイン0枚: 0枚の人は showCoin が null、見せられている0枚の人は受けられず phase が変わらない', () => {
@@ -324,10 +322,6 @@ test('見せてこない: 受ける条件を欠く NPC・コイン0枚の NPC・
   const lowHp = fighter(1, 60, 56);
   lowHp.hp = lowHp.stats.maxHp * COIN.acceptHpRatio - 1;
   assert.equal(tryChallenge(createCoinExchange(), lowHp), false);
-
-  const lowStamina = fighter(1, 60, 56);
-  lowStamina.stamina = lowStamina.stats.maxStamina * COIN.acceptStaminaRatio - 1;
-  assert.equal(tryChallenge(createCoinExchange(), lowStamina), false);
 
   const noCoin = fighter(1, 60, 56);
   noCoin.coins = 0;

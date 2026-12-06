@@ -1,5 +1,5 @@
 /**
- * 責務: ファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）が、コイン・オファーの片付け・HP とスタミナの書き戻し・暗転・順位と勝ち数・負け数を、
+ * 責務: ファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）が、コイン・オファーの片付け・HP の書き戻し（スタミナは書き戻さない）・暗転・順位と勝ち数・負け数を、
  * 勝ち・負け・引き分けのどれでも（プレイヤーと NPC、NPC 同士のどちらでも）正しく行うことを確かめる。
  */
 import test from 'node:test';
@@ -46,16 +46,15 @@ function townWithFight(fromIndex, toIndex) {
  * 結果の形を作る。
  * @param {0|1|null} winner 勝った添字
  * @param {number[]} hps 二人の HP
- * @param {number[]} staminas 二人のスタミナ
  * @returns {object} 戦闘の結果
  */
-function outcomeOf(winner, hps, staminas) {
+function outcomeOf(winner, hps) {
   return {
     winner,
     reason: 'ko',
     fighters: [
-      { hp: hps[0], stamina: staminas[0] },
-      { hp: hps[1], stamina: staminas[1] },
+      { hp: hps[0] },
+      { hp: hps[1] },
     ],
   };
 }
@@ -67,10 +66,9 @@ for (const [label, fi, ti] of [
   test(`settleFight (${label}): 勝つとコイン +1・負けると −1、オファーが取り除かれ、組にしばらく見せない時間が付く`, () => {
     for (const winner of [0, 1]) {
       const { town, from, to, offer } = townWithFight(fi, ti);
-      const outcome = outcomeOf(winner, [5, 6], [3, 4]);
+      const outcome = outcomeOf(winner, [5, 6]);
       settleFight(town, offer, [from, to], outcome);
       assert.deepEqual([from.hp, to.hp], [outcome.fighters[0].hp, outcome.fighters[1].hp]);
-      assert.deepEqual([from.stamina, to.stamina], [outcome.fighters[0].stamina, outcome.fighters[1].stamina]);
       const [w, l] = winner === 0 ? [from, to] : [to, from];
       assert.equal(w.coins, COIN.startCoins + 1);
       assert.equal(l.coins, COIN.startCoins - 1);
@@ -81,17 +79,26 @@ for (const [label, fi, ti] of [
     }
   });
 
-  test(`settleFight (${label}): 引き分けではコインも順位も勝ち数・負け数も動かず、HP・スタミナは書き戻される`, () => {
+  test(`settleFight (${label}): 引き分けではコインも順位も勝ち数・負け数も動かず、HP は書き戻される`, () => {
     const { town, from, to, offer } = townWithFight(fi, ti);
     const before = town.ranking.order.slice();
-    settleFight(town, offer, [from, to], outcomeOf(null, [7, 8], [1, 2]));
+    settleFight(town, offer, [from, to], outcomeOf(null, [7, 8]));
     assert.equal(from.coins, COIN.startCoins);
     assert.equal(to.coins, COIN.startCoins);
     assert.deepEqual(town.ranking.order, before);
     assert.deepEqual(town.ranking.records[from.id], { wins: 0, losses: 0 });
     assert.deepEqual(town.ranking.records[to.id], { wins: 0, losses: 0 });
     assert.deepEqual([from.hp, to.hp], [7, 8]);
-    assert.deepEqual([from.stamina, to.stamina], [1, 2]);
+  });
+
+  test(`settleFight (${label}): outcome にスタミナを入れても、人にスタミナの項目ができない（スタミナを書き戻さない）`, () => {
+    const { town, from, to, offer } = townWithFight(fi, ti);
+    const outcome = outcomeOf(0, [5, 6]);
+    outcome.fighters[0].stamina = 3;
+    outcome.fighters[1].stamina = 4;
+    settleFight(town, offer, [from, to], outcome);
+    assert.equal('stamina' in from, false);
+    assert.equal('stamina' in to, false);
   });
 
   test(`settleFight (${label}): HP 0 の人だけが暗転する（両方 0 も）`, () => {
@@ -102,7 +109,7 @@ for (const [label, fi, ti] of [
       [[5, 5], [false, false]],
     ]) {
       const { town, from, to, offer } = townWithFight(fi, ti);
-      settleFight(town, offer, [from, to], outcomeOf(hps[0] === 0 ? 1 : 0, hps, [1, 1]));
+      settleFight(town, offer, [from, to], outcomeOf(hps[0] === 0 ? 1 : 0, hps));
       assert.deepEqual([isAway(from), isAway(to)], away, `hps ${hps}`);
       if (away[0]) assert.equal(from.away.reason, AWAY_REASONS.knockout);
     }
@@ -117,7 +124,7 @@ for (const [label, fi, ti] of [
     const winnerIndex = lower === from ? 0 : 1;
     const lowerRank = rankOf(town.ranking, lower.id);
     const upperRank = rankOf(town.ranking, upper.id);
-    settleFight(town, offer, [from, to], outcomeOf(winnerIndex, [5, 5], [1, 1]));
+    settleFight(town, offer, [from, to], outcomeOf(winnerIndex, [5, 5]));
     assert.equal(rankOf(town.ranking, lower.id), upperRank);
     assert.equal(rankOf(town.ranking, upper.id), lowerRank);
     assert.deepEqual(town.ranking.records[lower.id], { wins: 1, losses: 0 });
@@ -132,6 +139,6 @@ test('settleFight: 上位が勝つと、負けた下位が1つ下がる', () => 
   const winnerIndex = rf < rt ? 0 : 1;
   const loser = winnerIndex === 0 ? to : from;
   const loserRank = rankOf(town.ranking, loser.id);
-  settleFight(town, offer, [from, to], outcomeOf(winnerIndex, [5, 5], [1, 1]));
+  settleFight(town, offer, [from, to], outcomeOf(winnerIndex, [5, 5]));
   assert.equal(rankOf(town.ranking, loser.id), Math.min(loserRank + 1, town.ranking.order.length));
 });

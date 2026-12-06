@@ -6,11 +6,11 @@ import { createRanking, recordFight, rankOf, rankCount, rankingEntries } from '.
 /**
  * 試験用の人を作る。
  * @param {number} id 人の番号
- * @param {number} total ステータスの合計（攻撃力・最大スタミナを10ずつにし、残りを最大HPに入れる）
- * @returns {{ id: number, stats: { maxHp: number, power: number, maxStamina: number } }} 人
+ * @param {number} total ステータスの合計（最大HP＋攻撃力。攻撃力を10にし、残りを最大HPに入れる）
+ * @returns {{ id: number, stats: { maxHp: number, power: number } }} 人
  */
 function person(id, total) {
-  return { id, stats: { maxHp: total - 20, power: 10, maxStamina: 10 } };
+  return { id, stats: { maxHp: total - 10, power: 10 } };
 }
 
 /**
@@ -24,7 +24,7 @@ function setup() {
   return { people, player };
 }
 
-test('最初の順位は、プレイヤーが最下位・NPC が合計の高い順・同じなら番号の小さい順', () => {
+test('最初の順位は、プレイヤーが最下位・NPC が最大HP＋攻撃力の合計の高い順・同じなら番号の小さい順', () => {
   const { people, player } = setup();
   const r = createRanking(people, player);
   assert.deepEqual(r.order, [2, 4, 1, 3, 0]);

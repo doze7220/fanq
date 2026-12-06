@@ -27,9 +27,8 @@ const S = CLOCK.periodStartHours;
 function makeNpc(at, hp) {
   const npc = {
     ...createPerson({ id: 1, x: at.x, y: at.y, look: 1 }),
-    stats: { maxHp: 100, power: 10, maxStamina: 100 },
+    stats: { maxHp: 100, power: 10 },
     hp: hp ?? 100,
-    stamina: 100,
     coins: 1,
     wander: createWander(),
   };

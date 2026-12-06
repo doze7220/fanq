@@ -54,12 +54,12 @@ function standAtEntrance(town, person, place) {
 }
 
 /**
- * 全員の状態（位置・HP・スタミナ・いない状態）を並べた配列にする（比べる用）。
+ * 全員の状態（位置・HP・いない状態）を並べた配列にする（比べる用）。
  * @param {object} town 街の状態
  * @returns {object[]} 人ごとの値
  */
 function snapshot(town) {
-  return town.people.map((p) => ({ x: p.x, y: p.y, hp: p.hp, stamina: p.stamina, away: p.away }));
+  return town.people.map((p) => ({ x: p.x, y: p.y, hp: p.hp, away: p.away }));
 }
 
 /**
@@ -168,8 +168,8 @@ test('暗転: HP が0になると、早回しでちょうど24時間後にモー
   endPlayerFight(town, {
     winner: null,
     fighters: [
-      { hp: 0, stamina: 0 },
-      { hp: npc.hp, stamina: npc.stamina },
+      { hp: 0 },
+      { hp: npc.hp },
     ],
   });
   assert.equal(town.player.away.reason, AWAY_REASONS.knockout);

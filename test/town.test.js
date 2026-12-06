@@ -147,12 +147,12 @@ function offerList(town) {
   return town.exchange.offers.map((o) => [o.from.id, o.to.id, o.phase]);
 }
 
-test('createTown: 全員が所持コイン・満タンの HP とスタミナを持ち、プレイヤーは playerStats、NPC は stats と style を持つ。同じ種なら同じ', () => {
+test('createTown: 全員が所持コイン・満タンの HP を持ち（スタミナの項目は持たない）、プレイヤーは playerStats、NPC は stats と style を持つ。同じ種なら同じ', () => {
   const town = createTown({ seed: 11 });
   for (const p of town.people) {
     assert.equal(p.coins, COIN.startCoins);
     assert.equal(p.hp, p.stats.maxHp);
-    assert.equal(p.stamina, p.stats.maxStamina);
+    assert.equal('stamina' in p, false);
   }
   assert.deepEqual(town.player.stats, playerStats());
   for (const p of town.people.slice(1)) {
@@ -189,7 +189,7 @@ test('playerPresentCoin → stepTown: 見せた NPC が止まったまま受け�
   assert.equal(beginPlayerFight(town), null);
 });
 
-test('endPlayerFight: winner 0 でプレイヤー +1・NPC −1、1 で逆、null で増減なし。二人の HP・スタミナが結果の値になる', () => {
+test('endPlayerFight: winner 0 でプレイヤー +1・NPC −1、1 で逆、null で増減なし。二人の HP が結果の値になる（スタミナは書き戻さない）', () => {
   const cases = [
     [0, 1, -1],
     [1, -1, 1],
@@ -208,7 +208,8 @@ test('endPlayerFight: winner 0 でプレイヤー +1・NPC −1、1 で逆、nul
     assert.equal(town.player.coins, COIN.startCoins + playerDelta, `winner ${winner}`);
     assert.equal(npc.coins, COIN.startCoins + npcDelta, `winner ${winner}`);
     assert.deepEqual([town.player.hp, npc.hp], [1, 3]);
-    assert.deepEqual([town.player.stamina, npc.stamina], [2, 4]);
+    assert.equal('stamina' in town.player, false, 'スタミナを書き戻している');
+    assert.equal('stamina' in npc, false, 'スタミナを書き戻している');
     assert.equal(town.exchange.offers.length, 0);
   }
 });
@@ -233,13 +234,13 @@ test('createTown: town.ranking の最初の順位はプレイヤーが最下位�
 test('endPlayerFight: 順位と勝ち数・負け数が動く（プレイヤーが勝てば相手の順位に上がり、引き分けは動かない）', () => {
   const { town, npc } = townInFight();
   const npcRank = rankOf(town.ranking, npc.id);
-  endPlayerFight(town, { winner: 0, reason: 'ko', fighters: [{ hp: 5, stamina: 1 }, { hp: 5, stamina: 1 }] });
+  endPlayerFight(town, { winner: 0, reason: 'ko', fighters: [{ hp: 5 }, { hp: 5 }] });
   assert.equal(rankOf(town.ranking, town.player.id), npcRank);
   assert.deepEqual(town.ranking.records[town.player.id], { wins: 1, losses: 0 });
   assert.deepEqual(town.ranking.records[npc.id], { wins: 0, losses: 1 });
   const draw = townInFight();
   const before = draw.town.ranking.order.slice();
-  endPlayerFight(draw.town, { winner: null, reason: 'time', fighters: [{ hp: 5, stamina: 1 }, { hp: 5, stamina: 1 }] });
+  endPlayerFight(draw.town, { winner: null, reason: 'time', fighters: [{ hp: 5 }, { hp: 5 }] });
   assert.deepEqual(draw.town.ranking.order, before);
   assert.deepEqual(draw.town.ranking.records[draw.town.player.id], { wins: 0, losses: 0 });
 });
@@ -352,8 +353,8 @@ test('endPlayerFight: HP が0の側（プレイヤー・相手・両方）だけ
     endPlayerFight(town, {
       winner: hps[0] === 0 ? 1 : 0,
       fighters: [
-        { hp: hps[0], stamina: 3 },
-        { hp: hps[1], stamina: 3 },
+        { hp: hps[0] },
+        { hp: hps[1] },
       ],
     });
     assert.deepEqual([isAway(town.player), isAway(npc)], away, `hps ${hps}`);
@@ -367,20 +368,16 @@ test('endPlayerFight: HP が0の側（プレイヤー・相手・両方）だけ
   }
 });
 
-test('書き戻したスタミナは stepTown で回復し、HP は回復しない', () => {
+test('書き戻した HP は stepTown で回復しない', () => {
   const { town, npc } = townInFight();
   endPlayerFight(town, {
     winner: 0,
     fighters: [
-      { hp: 3, stamina: 0 },
-      { hp: 4, stamina: 0 },
+      { hp: 3 },
+      { hp: 4 },
     ],
   });
   for (let i = 0; i < 10; i += 1) stepTown(town, NONE, DT);
-  for (const p of [town.player, npc]) {
-    assert.ok(p.stamina > 0, 'スタミナが回復しない');
-    assert.ok(p.stamina <= p.stats.maxStamina);
-  }
   assert.deepEqual([town.player.hp, npc.hp], [3, 4]);
 });
 
@@ -395,7 +392,7 @@ function ticksBeforeReturn(town, person) {
 }
 
 test('いない NPC はコインを見せる相手にならず見せてもこない。いない人は動かない', () => {
-  // 見せてこられる条件（HP・スタミナ満タン・組に冷却時間なし）のままの NPC を knockOut だけでいなくする。
+  // 見せてこられる条件（HP 満タン・組に冷却時間なし）のままの NPC を knockOut だけでいなくする。
   const town = townWithNeighbor();
   const npc = town.people[1];
   const control = townWithNeighbor();

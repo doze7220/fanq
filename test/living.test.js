@@ -1,4 +1,4 @@
-/** 責務: 暮らしのルール（js/rules/living.js）の、スタミナの回復・ダイナーで食べる・モーテルで寝る・暗転と目覚め・いなくなるときのやり取りの取り消し・戻るまでの残り時間を確かめる。 */
+/** 責務: 暮らしのルール（js/rules/living.js）の、ダイナーで食べる・モーテルで寝る・暗転と目覚め・いなくなるときのやり取りの取り消し・戻るまでの残り時間を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLOCK, COIN, LIVING } from '../js/tuning.js';
@@ -11,7 +11,6 @@ import {
   PLACE_STATUS,
   equipLiving,
   isAway,
-  regenStamina,
   dinerStatus,
   motelStatus,
   placeAt,
@@ -27,15 +26,14 @@ import {
 /**
  * 暮らしの項目を持つ人を作る。
  * @param {number} id 番号
- * @param {{ x?: number, y?: number, hp?: number, stamina?: number, coins?: number, maxHp?: number, maxStamina?: number }} [init] 初期値
+ * @param {{ x?: number, y?: number, hp?: number, coins?: number, maxHp?: number }} [init] 初期値
  * @returns {object} 人
  */
-function resident(id, { x = 100, y = 100, hp, stamina, coins = COIN.startCoins, maxHp = 100, maxStamina = 100 } = {}) {
+function resident(id, { x = 100, y = 100, hp, coins = COIN.startCoins, maxHp = 100 } = {}) {
   const person = {
     ...createPerson({ id, x, y, look: 1 }),
-    stats: { maxHp, power: 10, maxStamina },
+    stats: { maxHp, power: 10 },
     hp: hp ?? maxHp,
-    stamina: stamina ?? maxStamina,
     coins,
   };
   equipLiving(person);
@@ -74,16 +72,7 @@ function atMotel(person) {
   return person;
 }
 
-test('regenStamina: 0から1分で全快し、超えず、最大値の違う人も1分で全快する。HP は増えない', () => {
-  for (const maxStamina of [100, 70, 130]) {
-    const p = resident(1, { stamina: 0, hp: 40, maxStamina });
-    const dt = 1000 / 60;
-    for (let i = 0; i < 60 * (LIVING.staminaFullMs / 1000); i += 1) regenStamina(p, dt);
-    assert.ok(Math.abs(p.stamina - maxStamina) < 1e-9);
-    regenStamina(p, dt * 100);
-    assert.equal(p.stamina, maxStamina);
-    assert.equal(p.hp, 40);
-  }
+test('ダイナー：食べている途中は戻らず、HP は増えない', () => {
   const q = atDiner(resident(2, { hp: 40 }));
   const town = townAt(12, [q]);
   assert.equal(startEating(town, q), true);
@@ -176,9 +165,9 @@ test('モーテル：夜でないと寝られず、夜は次の朝まで寝て�
   assert.equal(late.hp, Math.min(100, 90 + Math.round(100 * LIVING.sleepHealRatio)));
 });
 
-test('暗転：24時間後ちょうどに戻り、モーテルの入口で HP 50%・スタミナ最大。0枚なら1枚、3枚なら3枚のまま', () => {
-  const broke = resident(1, { hp: 0, stamina: 10, coins: 0 });
-  const rich = resident(2, { hp: 0, stamina: 10, coins: 3 });
+test('暗転：24時間後ちょうどに戻り、モーテルの入口で HP 50%（スタミナの項目は作らない）。0枚なら1枚、3枚なら3枚のまま', () => {
+  const broke = resident(1, { hp: 0, coins: 0 });
+  const rich = resident(2, { hp: 0, coins: 3 });
   const town = townAt(12, [broke, rich]);
   const start = town.clock.ms;
   knockOut(town, broke);
@@ -195,7 +184,7 @@ test('暗転：24時間後ちょうどに戻り、モーテルの入口で HP 50
     assert.equal(p.x, TOWN_MAP.entrances.motel.x);
     assert.equal(p.y, TOWN_MAP.entrances.motel.y);
     assert.equal(p.hp, Math.round(100 * LIVING.wakeHpRatio));
-    assert.equal(p.stamina, 100);
+    assert.equal('stamina' in p, false);
     assert.equal(isAway(p), false);
   }
   assert.equal(broke.coins, COIN.wakeCoins);
