@@ -142,7 +142,7 @@ export function blackoutWhileAway({ message, onDark }) {
 
 /**
  * 口2「暗いまま渡す」：真っ暗から始まる暗転のシーンを作って返す（積まない）。
- * fadeTransition.js の `transitionToTown` に渡す（戦闘から街へのつなぎで、暗いまま早回し・一言・明けるを見せる）。
+ * fadeTransition.js の `fadeToTown` に渡す（戦闘から街へのつなぎで、暗いまま早回し・一言・明けるを見せる）。
  * 積まれるときのスタックの動き：`[街, 戦闘, 暗く]` → `[街, この暗転]` → `[街]`。
  * @param {object} options 設定
  * @param {string} options.message 真っ暗の間に見せる一言（AWAY_MESSAGES の値）

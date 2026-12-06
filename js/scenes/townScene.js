@@ -1,6 +1,6 @@
 /**
  * 責務: 街のシーン。ルールの街の状態を描き、キー入力を歩く向き・コイン・食べる・寝るの操作とランキング画面を積む操作に置き換え、
- * 画面に映る範囲を街のルールに渡して進め、戦闘へのつなぎと、いない間の暗転（早回し）を呼ぶ。状態は街の状態への参照と描画の部品だけ。
+ * 画面に映る範囲を街のルールに渡して進め、戦闘へのつなぎ（ズーム）と、いない間の暗転（早回し）を呼ぶ。状態は街の状態への参照と描画の部品だけ。
  */
 import { Engine, Scene } from 'oz';
 import { SCREEN, VIEW } from '../tuning.js';
@@ -32,7 +32,8 @@ import { drawStreetFighter } from '../view/streetFightView.js';
 import { TopRankBanner } from '../view/topRankBanner.js';
 import { drawTownHud, drawRank, drawCoinAnswerHint, drawClock, drawPlaceHint } from '../view/townHud.js';
 import { BattleScene } from './battleScene.js';
-import { transitionToBattle, transitionToTown } from './fadeTransition.js';
+import { fadeToTown } from './fadeTransition.js';
+import { createZoomLink, zoomToBattle, zoomToTown } from './zoomTransition.js';
 import { AWAY_MESSAGES, blackoutWhileAway, darkAwayScene } from './awayBlackout.js';
 import { RankingScene } from './rankingScene.js';
 import { PoseGalleryScene } from './poseGalleryScene.js';
@@ -41,7 +42,7 @@ import { PoseGalleryScene } from './poseGalleryScene.js';
 const BACKDROP_COLOR = '#000';
 
 /**
- * 街のシーン。街の状態を読んで描き、キー入力を歩く向きとコイン・食べる・寝るの操作にして街を進め、戦闘へつなぎ、プレイヤーがいない間の暗転（早回し）を呼ぶ。
+ * 街のシーン。街の状態を読んで描き、キー入力を歩く向きとコイン・食べる・寝るの操作にして街を進め、戦闘へズームでつなぎ、プレイヤーがいない間の暗転（早回し）を呼ぶ。
  * また Enter でランキング画面を積み、カメラから求めた画面に映る範囲を街のルールに渡す。
  */
 export class TownScene extends Scene {
@@ -88,8 +89,8 @@ export class TownScene extends Scene {
    * プレイヤーがいなければ（食べる・寝る・暗転のあと）、街を進めずに、いない間の暗転を積む
    * （真っ暗の間に fastForwardWhileAway を呼ぶ。食べる・寝るは onKeyDown でなくここで積む）。
    * いれば、押されている歩きのキーを歩く向きにして街を1ティック進め、二人がコインを出していたら
-   * 戦闘のシーンを作って暗転のつなぎに渡す。結果は街のルールに渡し、プレイヤーがいなければ（HP が0）
-   * 暗いまま渡す暗転で、いればふつうの明けるつなぎで街へ戻る。
+   * ズームのつなぎ（見せ方だけの状態）と戦闘のシーンを作って zoomToBattle に渡す。結果は街のルールに渡し、
+   * プレイヤーがいなければ（HP が0）暗いまま渡す暗転（fadeToTown）で、いれば zoomToTown で街へ戻る。
    * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
    * 進めた後に1位の表示の部品へ今の順位を渡す。
    * 呼ぶ場所は update の中だけ（シーンの操作を含むため）。
@@ -107,13 +108,23 @@ export class TownScene extends Scene {
     const fight = beginPlayerFight(this.town);
     this.topRankBanner.update(this.playerRank(), dt);
     if (fight !== null) {
-      transitionToBattle(
+      const link = createZoomLink({
+        town: this.town,
+        opponent: fight.opponent,
+        camera: this.cameraPosition(),
+        townPainter: this.townPainter,
+        personPainter: this.personPainter,
+      });
+      zoomToBattle(
+        link,
         new BattleScene({
           ...fight.setup,
+          drawBackdrop: link.drawBackdrop,
+          drawOverlay: link.drawOverlay,
           onResult: (outcome) => {
             endPlayerFight(this.town, outcome);
-            if (isAway(this.town.player)) transitionToTown(darkAwayScene(this.awayView()));
-            else transitionToTown();
+            if (isAway(this.town.player)) fadeToTown(darkAwayScene(this.awayView()));
+            else zoomToTown(link);
           },
         }),
       );
