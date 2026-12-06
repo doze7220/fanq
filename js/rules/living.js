@@ -1,6 +1,6 @@
 /**
- * 責務: 街の人の暮らし（スタミナの回復、食べる・寝る・目覚めの HP の回復、いない状態と戻る時刻・戻り方、建物の入口と開いているかの判定）。
- * HP・スタミナの街での回復といない状態はここだけで扱う。時刻は clock.js、コインの取り消しと目覚めの1枚は coinExchange.js に任せる。
+ * 責務: 街の人の暮らし（食べる・寝る・目覚めの HP の回復、いない状態と戻る時刻・戻り方、建物の入口と開いているかの判定）。
+ * HP の街での回復といない状態はここだけで扱う。時刻は clock.js、コインの取り消しと目覚めの1枚は coinExchange.js に任せる。
  */
 import { LIVING } from '../tuning.js';
 import { PERIODS, hoursToMs, nextMorningMs, periodOf, periodStamp } from './clock.js';
@@ -71,18 +71,6 @@ export function equipLiving(person) {
  */
 export function isAway(person) {
   return person.away != null;
-}
-
-/**
- * スタミナを回復させる（0から LIVING.staminaFullMs で全快。最大値を超えない）。
- * stepTown が毎ティック全員に呼ぶ（いない人も）。
- * @param {{ stamina: number, stats: { maxStamina: number } }} person 人（書き換える）
- * @param {number} dt 経過時間（ミリ秒）
- * @returns {void}
- */
-export function regenStamina(person, dt) {
-  const max = person.stats.maxStamina;
-  person.stamina = Math.min(max, person.stamina + (max * dt) / LIVING.staminaFullMs);
 }
 
 /**
@@ -231,7 +219,7 @@ export function knockOut(town, person) {
 /**
  * 戻る時刻になったいない人を戻す。戻す順は 位置 → 回復 → モーテルなら giveWakeCoin → away を null。
  * 位置を直接入れるのはここだけ（map.entrances[place] の点、無ければいなくなった位置。どちらも立てる所）。
- * 回復は eat：eatHealRatio、sleep：sleepHealRatio、knockout：wakeHpRatio と stamina を最大に。
+ * 回復は eat：eatHealRatio、sleep：sleepHealRatio、knockout：wakeHpRatio。
  * 戻すかの判定は clock.ms >= away.returnAt。早回し（fastForward.js）は最後の刻みを戻る時刻ちょうどに合わせることでこれに頼る。
  * @param {import('./town.js').Town} town 街（map・clock・people を使う）
  * @returns {object[]} 戻った人の配列
@@ -246,10 +234,7 @@ export function returnDuePeople(town) {
     person.y = entrance ? entrance.y : away.y;
     if (away.reason === AWAY_REASONS.eat) healHp(person, LIVING.eatHealRatio);
     else if (away.reason === AWAY_REASONS.sleep) healHp(person, LIVING.sleepHealRatio);
-    else if (away.reason === AWAY_REASONS.knockout) {
-      healHp(person, LIVING.wakeHpRatio);
-      person.stamina = person.stats.maxStamina;
-    }
+    else if (away.reason === AWAY_REASONS.knockout) healHp(person, LIVING.wakeHpRatio);
     if (away.place === PLACES.motel) giveWakeCoin(person);
     person.away = null;
     returned.push(person);

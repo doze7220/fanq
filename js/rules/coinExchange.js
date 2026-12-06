@@ -26,7 +26,7 @@ export const OFFER_PHASES = Object.freeze({
 
 /**
  * 戦う人としての街の人（コインのやり取りが読む項目）。
- * @typedef {import('./people.js').Person & { stats: {maxHp: number, maxStamina: number}, hp: number, stamina: number, coins: number }} Fighter
+ * @typedef {import('./people.js').Person & { stats: {maxHp: number}, hp: number, coins: number }} Fighter
  */
 
 /**
@@ -73,13 +73,12 @@ export function hasCoin(person) {
 }
 
 /**
- * ファイトを受ける条件（HP・スタミナが割合以上で、コインを出せる。ちょうど割合は受ける）。受ける条件の判定はここだけで行う。
+ * ファイトを受ける条件（HP が割合以上で、コインを出せる。ちょうど割合は受ける）。受ける条件の判定はここだけで行う。
  * @param {Fighter} person 人
  * @returns {boolean} 受けられるなら真
  */
 export function canAcceptFight(person) {
   return person.hp >= person.stats.maxHp * COIN.acceptHpRatio
-    && person.stamina >= person.stats.maxStamina * COIN.acceptStaminaRatio
     && hasCoin(person);
 }
 

@@ -27,18 +27,18 @@
  */
 
 /**
- * 人のステータスの合計（最大HP＋攻撃力＋最大スタミナ）。最初の並べ方だけに使う。
- * @param {{ stats: { maxHp: number, power: number, maxStamina: number } }} person 人
+ * 人のステータスの合計（最大HP＋攻撃力）。最初の並べ方だけに使う。
+ * @param {{ stats: { maxHp: number, power: number } }} person 人
  * @returns {number} 合計
  */
 function statsTotal(person) {
-  return person.stats.maxHp + person.stats.power + person.stats.maxStamina;
+  return person.stats.maxHp + person.stats.power;
 }
 
 /**
  * 最初のランキングを作る。プレイヤー以外をステータスの合計の高い順（同じなら id の小さい順）に並べ、最後にプレイヤーを置く。
  * 勝ち数・負け数は全員 0。
- * @param {Array<{ id: number, stats: { maxHp: number, power: number, maxStamina: number } }>} people 人の配列（プレイヤーを含んでよい）
+ * @param {Array<{ id: number, stats: { maxHp: number, power: number } }>} people 人の配列（プレイヤーを含んでよい）
  * @param {{ id: number }} player プレイヤー
  * @returns {Ranking} 新しいランキング
  */

@@ -56,7 +56,7 @@ export function startStreetFights(town, view) {
   for (const offer of offers) {
     beginFight(ex, offer);
     const people = [offer.from, offer.to];
-    const fighters = people.map((p) => ({ stats: p.stats, style: p.style, hp: p.hp, stamina: p.stamina }));
+    const fighters = people.map((p) => ({ stats: p.stats, style: p.style, hp: p.hp }));
     const seed = nextSeed(town.rng);
     if (isInView(view, people[0]) && isInView(view, people[1])) {
       faceToward(people[0], people[1].x);

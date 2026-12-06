@@ -303,7 +303,7 @@ export const BATTLE_VIEW = Object.freeze({
 
 /**
  * コインのやり取りの調整用の数値。値は初期値で、遊びながら変える。
- * @type {{ startCoins: number, wakeCoins: number, showRangeDots: number, showRangeYDots: number, decideMs: number, refuseShowMs: number, acceptHpRatio: number, acceptStaminaRatio: number, noticeDots: number, challengePerSec: number, npcChallengePerSec: number, approachGapDots: number, approachStopDots: number, approachMaxMs: number, answerMs: number, refuseCooldownMs: number, rematchCooldownMs: number }}
+ * @type {{ startCoins: number, wakeCoins: number, showRangeDots: number, showRangeYDots: number, decideMs: number, refuseShowMs: number, acceptHpRatio: number, noticeDots: number, challengePerSec: number, npcChallengePerSec: number, approachGapDots: number, approachStopDots: number, approachMaxMs: number, answerMs: number, refuseCooldownMs: number, rematchCooldownMs: number }}
  */
 export const COIN = Object.freeze({
   /** 開始時の所持コイン（枚。プレイヤーも NPC も）。 */
@@ -320,8 +320,6 @@ export const COIN = Object.freeze({
   refuseShowMs: 1200,
   /** ファイトを受ける条件の、HP の最大に対する割合（これ以上なら受ける）。 */
   acceptHpRatio: 0.5,
-  /** ファイトを受ける条件の、スタミナの最大に対する割合（これ以上なら受ける）。 */
-  acceptStaminaRatio: 0.5,
   /** NPC がプレイヤーを近くにいると見なす距離（ドット）。 */
   noticeDots: 96,
   /** 近くにいて受けられる NPC 1人あたり、1秒に見せてくる見込みの回数（1ティックの確率は challengePerSec × dt / 1000）。 */
@@ -530,12 +528,10 @@ export const CLOCK = Object.freeze({
 
 /**
  * 暮らし（回復・食べる・寝る・暗転・いない状態）の調整用の数値。値は初期値で、遊びながら変える。
- * 割合は最大HP・最大スタミナに対する割合、hours はゲーム内の時間（時間）。
- * @type {{ staminaFullMs: number, eatHealRatio: number, eatHours: number, sleepHealRatio: number, knockoutHours: number, wakeHpRatio: number, entranceDots: number, npcHungryHpRatio: number, errandMaxMs: number }}
+ * 割合は最大HPに対する割合、hours はゲーム内の時間（時間）。
+ * @type {{ eatHealRatio: number, eatHours: number, sleepHealRatio: number, knockoutHours: number, wakeHpRatio: number, entranceDots: number, npcHungryHpRatio: number, errandMaxMs: number }}
  */
 export const LIVING = Object.freeze({
-  /** スタミナが0から全快するまでの実時間（ミリ秒）。 */
-  staminaFullMs: 60000,
   /** 食べて回復するHPの、最大HPに対する割合。 */
   eatHealRatio: 0.1,
   /** 食べるのにかかるゲーム内の時間（時間）。 */

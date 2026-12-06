@@ -12,7 +12,6 @@ import { createClock, advanceClock } from './clock.js';
 import {
   equipLiving,
   isAway,
-  regenStamina,
   usePlace,
   returnDuePeople,
 } from './living.js';
@@ -42,7 +41,6 @@ import { settleFight } from './fightSettlement.js';
  * @typedef {import('./people.js').Person & {
  *   stats: import('./fighterStats.js').FighterStats,
  *   hp: number,
- *   stamina: number,
  *   coins: number,
  *   style?: import('./npcFighting.js').NpcStyle,
  *   name?: string,
@@ -57,7 +55,7 @@ import { settleFight } from './fightSettlement.js';
  * 戦闘の材料（BattleScene に渡す形）と相手。プレイヤーが左（添字 0）、相手が右（添字 1）。
  * @typedef {object} TownFight
  * @property {TownPerson} opponent 戦う相手
- * @property {{ fighters: { stats: object, hp: number, stamina: number }[], looks: number[], npcStyle: object, seed: number }} setup 戦闘の材料
+ * @property {{ fighters: { stats: object, hp: number }[], looks: number[], npcStyle: object, seed: number }} setup 戦闘の材料
  */
 
 /**
@@ -75,7 +73,7 @@ import { settleFight } from './fightSettlement.js';
  */
 
 /**
- * 街の人に戦う人の項目（ステータス・いまの HP とスタミナ・所持コイン）を足す。
+ * 街の人に戦う人の項目（ステータス・いまの HP・所持コイン）を足す。
  * @param {object} person 足す先の人
  * @param {import('./fighterStats.js').FighterStats} stats ステータス
  * @returns {void}
@@ -83,7 +81,6 @@ import { settleFight } from './fightSettlement.js';
 function equipFighter(person, stats) {
   person.stats = stats;
   person.hp = stats.maxHp;
-  person.stamina = stats.maxStamina;
   person.coins = COIN.startCoins;
 }
 
@@ -134,24 +131,23 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
 }
 
 /**
- * 街を1ティック進める。順番は変えない（1 → 10）。
+ * 街を1ティック進める。順番は変えない（1 → 9）。
  * 1 advanceClock（時刻を進めるのはここだけ）。
  * 2 returnDuePeople で戻る時刻になった人を戻し、戻った NPC に resetRoutine。
- * 3 全員（いない人も）に regenStamina。
- * 4 プレイヤーを歩かせる（いなければ歩かせない。やり取りの途中でも歩ける）。
- * 5 NPC ごとに：いない人は飛ばす／近づいている途中は forgetPath だけ（歩きは 6 の近づき）／やり取りの途中は holdRoutine／それ以外は stepRoutine。
- * 6 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。
- * 7 stepStreetFights（進行中の画面の中の NPC 同士のファイトを進め、決着したら受け取りに渡す。プレイヤーがいなくても回す）。
- * 8 startStreetFights（受けた NPC 同士のオファーからファイトを始める。画面の外はここで決着。プレイヤーがいなくても回す）。
- * 9 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
- * 10 いない人とプレイヤーを除いた NPC で considerChallengesAmong（NPC 同士の見せ合い。プレイヤーがいなくても回す）。
- * プレイヤーがいない条件をかけるのは、プレイヤーに関わる 4 と 9 だけ（7・8・10 は早回しの間も回る）。
+ * 3 プレイヤーを歩かせる（いなければ歩かせない。やり取りの途中でも歩ける）。
+ * 4 NPC ごとに：いない人は飛ばす／近づいている途中は forgetPath だけ（歩きは 5 の近づき）／やり取りの途中は holdRoutine／それ以外は stepRoutine。
+ * 5 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。
+ * 6 stepStreetFights（進行中の画面の中の NPC 同士のファイトを進め、決着したら受け取りに渡す。プレイヤーがいなくても回す）。
+ * 7 startStreetFights（受けた NPC 同士のオファーからファイトを始める。画面の外はここで決着。プレイヤーがいなくても回す）。
+ * 8 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
+ * 9 いない人とプレイヤーを除いた NPC で considerChallengesAmong（NPC 同士の見せ合い。プレイヤーがいなくても回す）。
+ * プレイヤーがいない条件をかけるのは、プレイヤーに関わる 3 と 8 だけ（6・7・9 は早回しの間も回る）。
  * 順番の理由：時刻を先に進めて、戻る時刻ちょうどのティックで戻す（早回しの最後の刻みが戻る時刻ちょうどに着く）。戻った人もそのティックからふだんどおり動く。
- * 近づく NPC を 5 と 6 で2回歩かせない。7 を 8 の前にして、そのティックに始まったファイトは次のティックから進める（近づきと同じ）。
- * 8 を 6 の後にして、そのティックに受けたオファーをすぐ始める（accepted のまま残さない）。
- * 9 を 10 の前にして、プレイヤーに見せてくる判断を NPC 同士の判断より先に回す（9 で近づき始めた NPC はやり取りの途中になり、10 の候補から外れる）。
- * 10 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
- * 乱数：8 の種と 10 の判断が街の乱数を引く。プレイヤーのいる accepted のオファーは 8 では扱わない（シーンが beginPlayerFight で取り出す）。
+ * 近づく NPC を 4 と 5 で2回歩かせない。6 を 7 の前にして、そのティックに始まったファイトは次のティックから進める（近づきと同じ）。
+ * 7 を 5 の後にして、そのティックに受けたオファーをすぐ始める（accepted のまま残さない）。
+ * 8 を 9 の前にして、プレイヤーに見せてくる判断を NPC 同士の判断より先に回す（8 で近づき始めた NPC はやり取りの途中になり、9 の候補から外れる）。
+ * 9 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
+ * 乱数：7 の種と 9 の判断が街の乱数を引く。プレイヤーのいる accepted のオファーは 7 では扱わない（シーンが beginPlayerFight で取り出す）。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ x: number, y: number }} input 歩く向き（各 -1・0・1。keymap.js の moveInput の結果）
  * @param {number} dt 経過時間（ミリ秒）
@@ -165,7 +161,6 @@ export function stepTown(town, input, dt, view = null) {
   for (const person of returnDuePeople(town)) {
     if (person !== town.player) resetRoutine(person);
   }
-  for (const person of town.people) regenStamina(person, dt);
   if (!isAway(town.player)) {
     walkPerson(town.map, town.player, input.x, input.y, PERSON.walkSpeed, dt);
   }
@@ -259,8 +254,8 @@ export function beginPlayerFight(town) {
     opponent,
     setup: {
       fighters: [
-        { stats: player.stats, hp: player.hp, stamina: player.stamina },
-        { stats: opponent.stats, hp: opponent.hp, stamina: opponent.stamina },
+        { stats: player.stats, hp: player.hp },
+        { stats: opponent.stats, hp: opponent.hp },
       ],
       looks: [player.look, opponent.look],
       npcStyle: opponent.style,
@@ -274,7 +269,7 @@ export function beginPlayerFight(town) {
  * プレイヤーのいる fighting のオファーと相手を探し、決着の受け取り（fightSettlement.js の settleFight）を呼ぶだけ
  * （コイン・書き戻し・暗転・順位と勝ち数・負け数は settleFight が行う）。
  * @param {Town} town 街の状態（書き換える）
- * @param {{ winner: 0|1|null, fighters: { hp: number, stamina: number }[] }} outcome 戦闘の結果（winner 0 がプレイヤー、1 が相手、null は引き分け）
+ * @param {{ winner: 0|1|null, fighters: { hp: number }[] }} outcome 戦闘の結果（winner 0 がプレイヤー、1 が相手、null は引き分け）
  * @returns {void}
  */
 export function endPlayerFight(town, outcome) {
