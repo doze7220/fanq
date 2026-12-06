@@ -35,6 +35,11 @@ const GROUND_COLOR = '#000';
  * ズームの1コマを描く。描く順は、下地 → 床 → 立て看板（壁・置き物・人を足元の y の順に。
  * 二人より手前のものは `billboardAlpha` で薄く、透明度 0 は描かない）→ 屋根（`frame.fadeAlpha`）。
  * 頭上の印・街の表示・時間帯の色合いは描かない（時間帯の色合いは呼ぶ側のシーンが上に重ねる）。
+ * 足元の y の順は `sortByDepth` の並び（足元の y → x）に従うが、そのうえで足元の y（丸めた値。
+ * `billboardAlpha`・`billboardPlacement` と同じ）で並べ直し、それが二人と同じ二人以外のものは
+ * x に関わらず二人より先に描く（二人がいちばん上になる）。戦闘の画面は背景（`pair` が空）の上に二人を描くので
+ * 二人がいつもいちばん上になる。ズームの終わりの1コマをそれと同じ見た目にするための決まり。
+ * 二人より手前（足元の y（丸めた値）が大きい）のものは二人より後に描く（ズームの終わりでは透明になる）。
  * 二人を描かないとき（戦闘の背景）は `pair` を空にする。人の状態は読むだけで書き換えない。
  * @param {CanvasRenderingContext2D} ctx 描く先
  * @param {object} options 描くものの指定
@@ -56,10 +61,18 @@ export function drawZoomedTown(ctx, { frame, townPainter, personPainter, people,
   for (const person of people) {
     items.push(personBillboard(personPainter, person, false));
   }
+  /** @type {Set<ZoomBillboard>} */
+  const pairItems = new Set();
   for (const entry of pair) {
-    items.push(personBillboard(personPainter, entry.person, entry.isPlayer));
+    const item = personBillboard(personPainter, entry.person, entry.isPlayer);
+    pairItems.add(item);
+    items.push(item);
   }
-  for (const item of sortByDepth(items)) {
+  const ordered = sortByDepth(items).sort(
+    (a, b) =>
+      Math.round(a.footY) - Math.round(b.footY) || Number(pairItems.has(a)) - Number(pairItems.has(b)),
+  );
+  for (const item of ordered) {
     const alpha = billboardAlpha(frame, item.footY);
     if (alpha <= 0) continue;
     item.drawZoomed(ctx, frame, alpha);
