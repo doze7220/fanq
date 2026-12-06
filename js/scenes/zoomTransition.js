@@ -12,7 +12,7 @@ import { drawZoomedTown } from '../view/zoomView.js';
 import { drawDayTint } from '../view/dayTint.js';
 
 /**
- * ズームのつなぎ（見せ方だけの状態）。ルールの状態は持たず、作るときに写した値と借りた描画の部品だけを持つ。
+ * ズームのつなぎ（見せ方だけの状態）。ルールの状態は書き換えず、二人の位置・見た目の写し、街の人の状態への参照（others。読むだけ）、借りた描画の部品を持つ。
  * 借りた描画の部品（townPainter・personPainter）は街のシーンが持ち、つなぎは手放さない。街のシーンがスタックに残っている間だけ使う。
  * 街は止まっているので others・period は作るときに1回だけ求める。
  * @typedef {object} ZoomLink
@@ -22,7 +22,7 @@ import { drawDayTint } from '../view/dayTint.js';
  * @property {import('../view/zoomProjection.js').LineUp} start 二人の並び直す前の位置の写し
  * @property {import('../view/zoomProjection.js').LineUp} lineUp 並び直した位置（lineUpPlacement の結果）
  * @property {{ player: number, opponent: number }} looks 二人の見た目の番号の写し
- * @property {{ x: number, y: number, facing: string, moving: boolean, walked: number, look: number }[]} others 二人と、いない人を除いた人（作るときに1回だけ求める）
+ * @property {{ x: number, y: number, facing: string, moving: boolean, walked: number, look: number }[]} others 二人と、いない人を除いた人。街の人の状態への参照（読むだけ。つなぎの間は街が止まっている。作るときに1回だけ求める）
  * @property {string} period 時間帯（periodOf(town.clock)。作るときに1回だけ求める）
  * @property {import('../view/zoomProjection.js').ZoomFrame} endFrame ズームの終わり（t = 1）の1コマ
  * @property {function(CanvasRenderingContext2D): void} drawBackdrop 戦闘の背景（ズームの終わりの1コマを二人を除いて描く）

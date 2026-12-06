@@ -15,6 +15,7 @@ const GROUND_COLOR = '#000';
 /**
  * ズームで並べて描くもの（壁・置き物・人の立て看板）。`footY`・`x` は街のドット。
  * 人の立て看板は `draw` を持たない。
+ * `townPainter.billboards` の立て看板は `drawZoomed` を必ず持つ（townView.js の makeBillboard・makeSignBillboard が作る）。
  * @typedef {{
  *   footY: number,
  *   x: number,
