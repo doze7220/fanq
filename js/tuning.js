@@ -240,7 +240,7 @@ export const NPC_STYLE = Object.freeze({
 
 /**
  * 戦闘の画面の位置と倍率。キャラの位置・火花の大きさはドット（戦闘の画面のドット座標は SCREEN ÷ scale = 240×135）、線の太さ・文字の大きさは論理座標のピクセル。表示（HUD）の大きさ・位置も論理座標のピクセル。
- * @type {{ scale: number, playerX: number, npcX: number, footY: number, floorLineWidth: number, markMs: number, markOffsetX: number, markOffsetY: number, sparkDots: number, markTextSize: number, hudMargin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, timerTextSize: number, resultTextSize: number, hintTextSize: number, hintOffsetY: number }}
+ * @type {{ scale: number, playerX: number, npcX: number, footY: number, floorLineWidth: number, markMs: number, markOffsetX: number, markOffsetY: number, sparkDots: number, markTextSize: number, hudMargin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, timerTextSize: number, resultTextSize: number, hintTextSize: number, hintOffsetY: number, recordTextSize: number, recordMargin: number }}
  */
 export const BATTLE_VIEW = Object.freeze({
   /** 戦闘の画面で1ドットを論理解像度の何ピクセルで描くか（整数。SCREEN の幅・高さを割り切る値にする）。 */
@@ -285,6 +285,10 @@ export const BATTLE_VIEW = Object.freeze({
   hintTextSize: 28,
   /** 開発用の案内を、画面の中央から下へずらす距離（論理座標のピクセル）。 */
   hintOffsetY: 90,
+  /** 戦績の表示（左下の隅）の文字の大きさ（論理座標のピクセル）。 */
+  recordTextSize: 24,
+  /** 戦績の表示の、画面の左端と下端からの余白（論理座標のピクセル）。 */
+  recordMargin: 24,
 });
 
 /**
