@@ -1,17 +1,17 @@
 /**
- * 責務: 1試合の状態（二人・残り時間・経過時間・勝敗）の作成と、1ティック分の進行、決着の判定、結果の取り出し。
- * 当たる瞬間の解決は battleHit.js、一人分の進行は fighter.js に頼み、ここでは順番と決着だけを持つ。
+ * 責務: 1試合の状態（二人・舞台・残り時間・経過時間・勝敗）の作成と、1ティック分の進行（順番だけ）、決着の判定、結果の取り出し。
+ * 位置の計算は battleStage.js、当たる瞬間の解決は battleHit.js、一人分の進行は fighter.js に任せる。
  */
 import { BATTLE } from '../tuning.js';
-import { FIGHTER_ACTIONS, createFighter, regenStamina, setAction, stepFighter } from './fighter.js';
+import { FIGHTER_ACTIONS, createFighter, finishWalk, setAction, stepFighter } from './fighter.js';
 import { resolveHit } from './battleHit.js';
+import { facingAt, moveFighters, standardStage } from './battleStage.js';
 
 /**
- * 戦う人を作るための材料。hp・stamina の省略は最大（後で街の HP・スタミナを渡して始めるための形）。
+ * 戦う人を作るための材料。hp の省略は最大（後で街の HP を渡して始めるための形）。
  * @typedef {Object} FighterSetup
  * @property {import('./fighterStats.js').FighterStats} stats ステータス
  * @property {number} [hp] 始めの HP
- * @property {number} [stamina] 始めのスタミナ
  */
 
 /**
@@ -22,30 +22,36 @@ import { resolveHit } from './battleHit.js';
  */
 
 /**
- * 1試合の状態。fighters[0] が左（シーンではプレイヤー）。
+ * 1試合の状態。fighters[0] がシーンではプレイヤー。立ち位置は stage.startXs で決まる。
  * @typedef {Object} Battle
  * @property {[import('./fighter.js').Fighter, import('./fighter.js').Fighter]} fighters 二人
+ * @property {import('./battleStage.js').BattleStage} stage 舞台（左右の端と始まりの立ち位置）
  * @property {number} remainingMs 残り時間（ミリ秒）
  * @property {number} elapsedMs 試合の経過時間（ミリ秒）
  * @property {BattleResult|null} result 決着するまで null
  */
 
 /**
- * 試合の結果（後で街に戻す、残りの HP・スタミナを含む）。
+ * 試合の結果（後で街に戻す、残りの HP を含む）。
  * @typedef {Object} BattleOutcome
  * @property {0|1|null} winner 勝った側の添字。引き分けは null
  * @property {'ko'|'doubleKo'|'timeUp'} reason 決着の理由
- * @property {[{hp: number, stamina: number}, {hp: number, stamina: number}]} fighters 二人の残りの HP・スタミナ
+ * @property {[{hp: number}, {hp: number}]} fighters 二人の残りの HP
  */
 
 /**
  * 1試合の状態を作る。
- * @param {{ fighters: [FighterSetup, FighterSetup], timeLimitMs?: number }} options 二人の材料と制限時間（省略は BATTLE.timeLimitMs）
+ * fighters[i] は stage.startXs[i] に、facingAt(stage, i) の向きで立つ。
+ * @param {{ fighters: [FighterSetup, FighterSetup], stage?: import('./battleStage.js').BattleStage, timeLimitMs?: number }} options 二人の材料・舞台（省略は standardStage()）・制限時間（省略は BATTLE.timeLimitMs）
  * @returns {Battle} 始めの状態の試合
  */
-export function createBattle({ fighters, timeLimitMs = BATTLE.timeLimitMs }) {
+export function createBattle({ fighters, stage = standardStage(), timeLimitMs = BATTLE.timeLimitMs }) {
   return {
-    fighters: [createFighter(fighters[0]), createFighter(fighters[1])],
+    fighters: [
+      createFighter(fighters[0], stage.startXs[0], facingAt(stage, 0)),
+      createFighter(fighters[1], stage.startXs[1], facingAt(stage, 1)),
+    ],
+    stage,
     remainingMs: timeLimitMs,
     elapsedMs: 0,
     result: null,
@@ -68,11 +74,12 @@ function judge(battle) {
 
 /**
  * 1ティック進める。決着の後は何もしない。順番は次のとおり（入れ替えない）。
- *  1. 二人それぞれ stepFighter：時間・そのティックの入力からの振りかぶりとガード・パンチの当たる瞬間までを一人分進め、当たる瞬間に来た人を積む。
- *  2. 1で積んだ当たる瞬間を fighters[0] → fighters[1] の順に resolveHit で解決する。
- *     当たる瞬間に来たパンチは 1 で既に戻りに入っていて、resolveHit は受けた側しか書き換えないので、
- *     同じティックに二人のパンチが当たってもどちらも取り消されない（どちらから解決しても結果は同じ。二人ともヒットしてのけぞる）。
- *  3. 二人それぞれ regenStamina：このティックの動きと入力でスタミナを回復する。
+ *  1. 二人それぞれ stepFighter：時間・そのティックの入力からのパンチの始まりと歩きたい量を一人分進め、当たる瞬間に来たパンチの種類を覚える。
+ *  2. moveFighters で二人の位置を同時に解き（舞台の端と体のぶつかりで止める）、二人それぞれ finishWalk で実際に動いた量を動きに映す。
+ *     歩きを当たる瞬間の解決より先にするのは、同じティックに下がった人が、その位置で届くかを見られるようにするため。
+ *  3. 1 で当たる瞬間に来たパンチを fighters[0] → fighters[1] の順に resolveHit で解決する。
+ *     当たる瞬間に来たパンチは 1 で既に戻りに入っていて、resolveHit は受けた側しか書き換えず、攻撃した側の位置・攻撃力・渡したパンチの種類しか読まないので、
+ *     同じティックに二人のパンチが当たってもどちらも取り消されない（どちらから解決しても結果は同じ。二人とも当たる）。
  *  4. elapsedMs・remainingMs を進めて決着を判定する（HP 0 を時間切れより先に見る）。
  *     決着したら、ダウンしていない側を待機に戻す（勝った側が戻りなどの絵で止まらないように）。
  * @param {Battle} battle 試合（書き換わる）
@@ -83,15 +90,19 @@ function judge(battle) {
 export function stepBattle(battle, inputs, dt) {
   if (battle.result !== null) return false;
   const fighters = battle.fighters;
-  const landed = [];
+  const landed = [null, null];
+  const steps = [0, 0];
   for (let i = 0; i < 2; i++) {
-    if (stepFighter(fighters[i], inputs[i], dt)) landed.push(i);
+    const stepped = stepFighter(fighters[i], inputs[i], dt);
+    landed[i] = stepped.landed;
+    steps[i] = stepped.step;
   }
+  const moved = moveFighters(fighters, steps, battle.stage);
+  for (let i = 0; i < 2; i++) finishWalk(fighters[i], moved[i]);
   const nowMs = battle.elapsedMs + dt;
-  for (const attacker of landed) {
-    resolveHit(fighters[attacker], fighters[1 - attacker], nowMs);
+  for (let i = 0; i < 2; i++) {
+    if (landed[i] !== null) resolveHit(fighters[i], fighters[1 - i], landed[i], nowMs);
   }
-  for (let i = 0; i < 2; i++) regenStamina(fighters[i], inputs[i], dt);
   battle.elapsedMs += dt;
   battle.remainingMs -= dt;
   const result = judge(battle);
@@ -107,7 +118,7 @@ export function stepBattle(battle, inputs, dt) {
 /**
  * 試合の結果を取り出す。
  * @param {Battle} battle 試合
- * @returns {BattleOutcome|null} 決着前は null。決着後は勝敗と二人の残りの HP・スタミナ
+ * @returns {BattleOutcome|null} 決着前は null。決着後は勝敗と二人の残りの HP
  */
 export function battleOutcome(battle) {
   if (battle.result === null) return null;
@@ -116,8 +127,8 @@ export function battleOutcome(battle) {
     winner: battle.result.winner,
     reason: battle.result.reason,
     fighters: [
-      { hp: a.hp, stamina: a.stamina },
-      { hp: b.hp, stamina: b.stamina },
+      { hp: a.hp },
+      { hp: b.hp },
     ],
   };
 }
