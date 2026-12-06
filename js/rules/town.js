@@ -1,6 +1,7 @@
 /**
  * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・結果の受け取り。
- * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js に任せる。
+ * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js、
+ * ランキングは ranking.js、NPC の名前は npcNames.js、ファイトの決着の受け取りは fightSettlement.js に任せる。
  */
 import { COIN, NPC, PERSON } from '../tuning.js';
 import { createRng, nextSeed } from './rng.js';
@@ -13,7 +14,6 @@ import {
   isAway,
   regenStamina,
   usePlace,
-  knockOut,
   returnDuePeople,
 } from './living.js';
 import { equipRoutine, stepRoutine, holdRoutine, forgetPath, resetRoutine } from './npcRoutine.js';
@@ -28,10 +28,12 @@ import {
   askedBy,
   answerOffer,
   beginFight,
-  endFight,
   considerChallenge,
   stepExchange,
 } from './coinExchange.js';
+import { rollNpcNames } from './npcNames.js';
+import { createRanking } from './ranking.js';
+import { settleFight } from './fightSettlement.js';
 
 /**
  * 街の人（プレイヤーか NPC）。Person に戦う人の項目を足したもの（coinExchange.js の Fighter の形を満たす）。
@@ -41,6 +43,7 @@ import {
  *   stamina: number,
  *   coins: number,
  *   style?: import('./npcFighting.js').NpcStyle,
+ *   name?: string,
  *   wander?: import('./npcWander.js').Wander,
  *   away: (import('./living.js').AwayState|null),
  *   lastAteStamp: (number|null),
@@ -65,6 +68,7 @@ import {
  * @property {{ x: number, y: number }[]} candidates NPC の行き先の候補（standCandidates の結果。作るときに1回だけ求める）
  * @property {import('./coinExchange.js').CoinExchange} exchange コインのやり取りの状態
  * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown だけ）
+ * @property {import('./ranking.js').Ranking} ranking ランキング（変えるのは ranking.js の recordFight だけ。呼ぶのは settleFight だけ）
  */
 
 /**
@@ -83,6 +87,7 @@ function equipFighter(person, stats) {
 /**
  * 街の状態を作る。プレイヤーは map.playerStart に置き、NPC は candidates から rng で引いた位置に置く（look・id は 1〜npcCount）。
  * 位置を引くループを先に回し、その後に戦う人の項目（NPC は stats → style の順に引く）を足す（同じ種での NPC の位置を変えないため）。
+ * そのあとに rollNpcNames で NPC の名前を引き、最後に createRanking でランキングを作る。
  * @param {{ seed: number, npcCount?: number, map?: object }} init 乱数の種・NPC の人数（省略は NPC.count）・地図（省略は本番の地図）
  * @returns {Town} 作った街の状態
  */
@@ -107,7 +112,21 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
     equipLiving(person);
     if (person !== player) equipRoutine(person);
   }
-  return { map, rng, people, player, candidates, exchange: createCoinExchange(), clock: createClock() };
+  const names = rollNpcNames(rng, npcCount);
+  people.slice(1).forEach((npc, i) => {
+    npc.name = names[i];
+  });
+  const ranking = createRanking(people, player);
+  return {
+    map,
+    rng,
+    people,
+    player,
+    candidates,
+    exchange: createCoinExchange(),
+    clock: createClock(),
+    ranking,
+  };
 }
 
 /**
@@ -232,8 +251,9 @@ export function beginPlayerFight(town) {
 }
 
 /**
- * 戦闘の結果を街のルールに渡す。戦闘の結果を街のルールに渡すのはここだけ。
- * コインの受け渡しは endFight に任せ、残りの HP・スタミナの書き戻しはここだけで行う。書き戻したあと、HP が0の人は knockOut（暗転）。
+ * プレイヤーの戦闘の結果を街のルールに渡す。プレイヤーの戦闘の結果を渡すのはここだけ。
+ * プレイヤーのいる fighting のオファーと相手を探し、決着の受け取り（fightSettlement.js の settleFight）を呼ぶだけ
+ * （コイン・書き戻し・暗転・順位と勝ち数・負け数は settleFight が行う）。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ winner: 0|1|null, fighters: { hp: number, stamina: number }[] }} outcome 戦闘の結果（winner 0 がプレイヤー、1 が相手、null は引き分け）
  * @returns {void}
@@ -245,16 +265,5 @@ export function endPlayerFight(town, outcome) {
   );
   if (!offer) return;
   const opponent = offer.from === town.player ? offer.to : offer.from;
-  let winner = null;
-  if (outcome.winner === 0) winner = town.player;
-  else if (outcome.winner === 1) winner = opponent;
-  endFight(ex, offer, winner);
-  const [playerResult, opponentResult] = outcome.fighters;
-  town.player.hp = playerResult.hp;
-  town.player.stamina = playerResult.stamina;
-  opponent.hp = opponentResult.hp;
-  opponent.stamina = opponentResult.stamina;
-  for (const person of [town.player, opponent]) {
-    if (person.hp <= 0) knockOut(town, person);
-  }
+  settleFight(town, offer, [town.player, opponent], outcome);
 }

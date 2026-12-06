@@ -11,6 +11,7 @@ import { playerStats } from '../js/rules/fighterStats.js';
 import { OFFER_PHASES, askedBy, showCoin } from '../js/rules/coinExchange.js';
 import { PERIODS, HOUR_MS, clockReading, periodOf, hoursToMs, nextMorningMs } from '../js/rules/clock.js';
 import { AWAY_REASONS, isAway, knockOut, msUntilReturn } from '../js/rules/living.js';
+import { rankOf, rankCount } from '../js/rules/ranking.js';
 import {
   createTown,
   stepTown,
@@ -210,6 +211,37 @@ test('endPlayerFight: winner 0 でプレイヤー +1・NPC −1、1 で逆、nul
     assert.deepEqual([town.player.stamina, npc.stamina], [2, 4]);
     assert.equal(town.exchange.offers.length, 0);
   }
+});
+
+test('createTown: NPC 20人に重ならない名前が付き（プレイヤーには付かない）、同じ種なら同じ名前', () => {
+  const town = createTown({ seed: 21 });
+  const names = town.people.slice(1).map((p) => p.name);
+  assert.equal(names.length, NPC.count);
+  for (const n of names) assert.equal(typeof n, 'string');
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(town.player.name, undefined);
+  assert.deepEqual(createTown({ seed: 21 }).people.slice(1).map((p) => p.name), names);
+});
+
+test('createTown: town.ranking の最初の順位はプレイヤーが最下位で、全員が入っている', () => {
+  const town = createTown({ seed: 22 });
+  assert.equal(rankCount(town.ranking), NPC.count + 1);
+  assert.equal(rankOf(town.ranking, town.player.id), NPC.count + 1);
+  for (const p of town.people) assert.deepEqual(town.ranking.records[p.id], { wins: 0, losses: 0 });
+});
+
+test('endPlayerFight: 順位と勝ち数・負け数が動く（プレイヤーが勝てば相手の順位に上がり、引き分けは動かない）', () => {
+  const { town, npc } = townInFight();
+  const npcRank = rankOf(town.ranking, npc.id);
+  endPlayerFight(town, { winner: 0, reason: 'ko', fighters: [{ hp: 5, stamina: 1 }, { hp: 5, stamina: 1 }] });
+  assert.equal(rankOf(town.ranking, town.player.id), npcRank);
+  assert.deepEqual(town.ranking.records[town.player.id], { wins: 1, losses: 0 });
+  assert.deepEqual(town.ranking.records[npc.id], { wins: 0, losses: 1 });
+  const draw = townInFight();
+  const before = draw.town.ranking.order.slice();
+  endPlayerFight(draw.town, { winner: null, reason: 'time', fighters: [{ hp: 5, stamina: 1 }, { hp: 5, stamina: 1 }] });
+  assert.deepEqual(draw.town.ranking.order, before);
+  assert.deepEqual(draw.town.ranking.records[draw.town.player.id], { wins: 0, losses: 0 });
 });
 
 test('街で NPC が見せてくる流れ: 同じ種なら毎ティックのオファーと位置が同じで、少なくとも1回オファーができ、断った NPC はしばらく見せてこない', () => {

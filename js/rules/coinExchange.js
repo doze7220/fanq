@@ -291,7 +291,7 @@ export function beginFight(ex, offer) {
 
 /**
  * 戦闘の終わり。勝者がいれば settleCoins を呼び、オファーを取り除き、組に COIN.rematchCooldownMs のしばらく見せない時間を付ける。
- * 呼ぶのは街のルールの戦闘の結果の受け取り（town.js の endPlayerFight）だけ。
+ * 呼ぶのはファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）だけ。
  * @param {CoinExchange} ex 状態
  * @param {Offer} offer 終わったオファー
  * @param {Fighter|null} winner 勝った人（引き分けは null。コインは増減しない）

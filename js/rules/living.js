@@ -214,7 +214,7 @@ export function usePlace(town, person) {
 
 /**
  * HP が0になった人を暗転させる（LIVING.knockoutHours 時間後にモーテルの入口で目覚める）。
- * プレイヤーにも NPC にも同じ口で使う。呼ぶのは戦闘の結果の受け取り（town.js の endPlayerFight）。
+ * プレイヤーにも NPC にも同じ口で使う。呼ぶのはファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）。
  * モーテルの入口が無い地図でも呼べる（戻る場所は returnDuePeople が決める）。
  * @param {import('./town.js').Town} town 街（map・clock・exchange を使う）
  * @param {object} person 倒れた人
