@@ -1,5 +1,5 @@
 /**
- * 責務: 街の画面の表示（プレイヤーの HP とスタミナのバーと数値、所持コイン、コインを見せられているときの受ける／断るの案内）を描く。
+ * 責務: 街の画面の表示（プレイヤーの HP とスタミナのバーと数値、所持コイン、時刻と時間帯の名前、コインを見せられているときの受ける／断るの案内、建物の入口の案内）を描く。
  * 人の状態は読むだけで書き換えない。論理座標で描くので、カメラが動いても同じ位置に出る。
  */
 import { SCREEN, TOWN_HUD } from '../tuning.js';
@@ -28,6 +28,21 @@ const COIN_LABEL = 'コイン ';
  * @type {string}
  */
 const ANSWER_HINT = 'Z・X・C：受ける　V：断る';
+
+/**
+ * 時間帯の名前（時刻の表示に添える）。鍵は js/rules/clock.js の PERIODS の値と同じ。
+ * @type {Readonly<Record<string, string>>}
+ */
+const PERIOD_LABELS = Object.freeze({ morning: '朝', noon: '昼', evening: '夕', night: '夜' });
+
+/**
+ * 建物の入口の案内の文字。鍵は js/rules/living.js の PLACES・PLACE_STATUS の値と同じ（表に無い組み合わせは描かない）。
+ * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
+ */
+const PLACE_HINTS = Object.freeze({
+  diner: Object.freeze({ open: 'Z：食べる', ate: 'この時間帯はもう食べた', closed: '準備中（昼から）' }),
+  motel: Object.freeze({ open: 'Z：寝る', closed: '夜になったら泊まれる' }),
+});
 
 /**
  * 文字を描くときのフォント指定（大きさだけ変える）。
@@ -97,21 +112,64 @@ export function drawTownHud(ctx, player) {
 }
 
 /**
- * コインを見せられているときの、受ける／断るの案内を画面の下端の中央に描く（半透明の帯の上）。
+ * 案内の帯（半透明の帯と文字）を、画面の下端の中央に描く。受ける／断るの案内と入口の案内が共通で使う。
  * @param {CanvasRenderingContext2D} ctx 描く先
+ * @param {string} text 帯の上に描く文字
  * @returns {void}
  */
-export function drawCoinAnswerHint(ctx) {
+function drawHintBand(ctx, text) {
   ctx.save();
   const centerY = SCREEN.height - TOWN_HUD.hintBottom;
   ctx.font = fontOf(TOWN_HUD.hintTextSize);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const bandWidth = ctx.measureText(ANSWER_HINT).width + TOWN_HUD.hintPad * 2;
+  const bandWidth = ctx.measureText(text).width + TOWN_HUD.hintPad * 2;
   const bandHeight = TOWN_HUD.hintTextSize + TOWN_HUD.hintPad * 2;
   ctx.fillStyle = HUD_COLORS.hintBack;
   ctx.fillRect(SCREEN.width / 2 - bandWidth / 2, centerY - bandHeight / 2, bandWidth, bandHeight);
   ctx.fillStyle = HUD_COLORS.text;
-  ctx.fillText(ANSWER_HINT, SCREEN.width / 2, centerY);
+  ctx.fillText(text, SCREEN.width / 2, centerY);
   ctx.restore();
+}
+
+/**
+ * コインを見せられているときの、受ける／断るの案内を画面の下端の中央に描く（半透明の帯の上）。
+ * @param {CanvasRenderingContext2D} ctx 描く先
+ * @returns {void}
+ */
+export function drawCoinAnswerHint(ctx) {
+  drawHintBand(ctx, ANSWER_HINT);
+}
+
+/**
+ * 時刻と時間帯の名前を画面の右上に「7:30 朝」の形で描く。分は clockMinuteStep 刻みに切り下げる。状態は読むだけ。
+ * @param {CanvasRenderingContext2D} ctx 描く先
+ * @param {{ hour: number, minute: number }} reading 時刻の読み（clockReading の戻り値の形）
+ * @param {string} period 時間帯（periodOf の戻り値。PERIOD_LABELS の鍵）
+ * @returns {void}
+ */
+export function drawClock(ctx, reading, period) {
+  ctx.save();
+  const minute = Math.floor(reading.minute / TOWN_HUD.clockMinuteStep) * TOWN_HUD.clockMinuteStep;
+  const text = `${reading.hour}:${String(minute).padStart(2, '0')} ${PERIOD_LABELS[period] ?? ''}`;
+  ctx.fillStyle = HUD_COLORS.text;
+  ctx.font = fontOf(TOWN_HUD.clockTextSize);
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText(text, SCREEN.width - TOWN_HUD.margin, TOWN_HUD.margin);
+  ctx.restore();
+}
+
+/**
+ * 建物の入口にいるときの案内を、受ける／断るの案内と同じ帯（画面の下端の中央）に描く。
+ * PLACE_HINTS に無い組み合わせのときは何も描かない。
+ * @param {CanvasRenderingContext2D} ctx 描く先
+ * @param {string} place 建物（living.js の PLACES の値）
+ * @param {string} status 建物の状態（living.js の PLACE_STATUS の値）
+ * @returns {void}
+ */
+export function drawPlaceHint(ctx, place, status) {
+  const text = PLACE_HINTS[place]?.[status];
+  if (!text) return;
+  drawHintBand(ctx, text);
 }
