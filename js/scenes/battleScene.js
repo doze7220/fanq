@@ -22,7 +22,7 @@ export class BattleScene extends Scene {
    * @param {number[]} setup.looks 二人の見た目の番号（fighters と同じ順）
    * @param {import('../rules/npcFighting.js').NpcStyle} setup.npcStyle NPC の戦い方
    * @param {number} setup.seed NPC の戦い方の乱数の種
-   * @param {function(import('../rules/battle.js').BattleOutcome): void} [setup.onResult] 結果の受け取り先。決着したティックに1回呼ぶ。後で街に戻す処理に差し替える
+   * @param {function(import('../rules/battle.js').BattleOutcome): void} [setup.onResult] 結果の受け取り先。決着したティックに1回呼ぶ（update の中なので、受け取り先でシーンの操作をしてよい）。街から入ったときは街のシーンが渡す
    */
   constructor({ fighters, looks, npcStyle, seed, onResult = () => {} }) {
     super();
