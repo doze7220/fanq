@@ -1,10 +1,19 @@
 /** 責務: 街の状態（js/rules/town.js）の作り方・進め方（同じ種で同じ動き・立てる所だけを歩く・プレイヤーの歩き）を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NPC, PERSON } from '../js/tuning.js';
-import { TOWN_MAP } from '../js/rules/townMap.js';
+import { COIN, NPC, PERSON } from '../js/tuning.js';
+import { TOWN_MAP, parseTownMap } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
-import { createTown, stepTown } from '../js/rules/town.js';
+import { playerStats } from '../js/rules/fighterStats.js';
+import { askedBy } from '../js/rules/coinExchange.js';
+import {
+  createTown,
+  stepTown,
+  playerPresentCoin,
+  playerRefuseCoin,
+  beginPlayerFight,
+  endPlayerFight,
+} from '../js/rules/town.js';
 
 const DT = 1000 / 60;
 const NONE = { x: 0, y: 0 };
@@ -76,4 +85,157 @@ test('stepTown: プレイヤーが入力の向きに PERSON.walkSpeed で歩く'
   assert.equal(town.player.moving, true);
   stepTown(town, NONE, 100);
   assert.equal(town.player.moving, false);
+});
+
+/**
+ * 検証用の開けた地図（12列×6行、歩道。プレイヤーの出発点 @ を1つ含む）。
+ * @returns {Readonly<object>} 地図
+ */
+function openMap() {
+  return parseTownMap([',,,,,,,,,,,,', ',,,,,,,,,,,,', ',,,,,,,,,,,,', ',,,,@,,,,,,,', ',,,,,,,,,,,,', ',,,,,,,,,,,,']);
+}
+
+/**
+ * 開けた地図に NPC を1人作り、プレイヤーの右の見せられる距離に置く（プレイヤーは右向き）。
+ * @returns {object} 街の状態
+ */
+function townWithNeighbor() {
+  const town = createTown({ seed: 5, npcCount: 1, map: openMap() });
+  const npc = town.people[1];
+  npc.x = town.player.x + COIN.showRangeDots / 4;
+  npc.y = town.player.y;
+  town.player.facing = 'right';
+  return town;
+}
+
+/**
+ * 見せて受けられ、戦闘の材料を取り出した街を作る。
+ * @returns {{ town: object, npc: object, fight: object }} 街・相手・戦闘の材料
+ */
+function townInFight() {
+  const town = townWithNeighbor();
+  const npc = town.people[1];
+  playerPresentCoin(town);
+  const ticks = Math.ceil(COIN.decideMs / DT) + 1;
+  for (let i = 0; i < ticks; i += 1) stepTown(town, NONE, DT);
+  const fight = beginPlayerFight(town);
+  return { town, npc, fight };
+}
+
+/**
+ * 街の中のオファーの並びを (from の id, to の id, phase) の配列にする。
+ * @param {object} town 街の状態
+ * @returns {Array<[number, number, string]>} オファーの並び
+ */
+function offerList(town) {
+  return town.exchange.offers.map((o) => [o.from.id, o.to.id, o.phase]);
+}
+
+test('createTown: 全員が所持コイン・満タンの HP とスタミナを持ち、プレイヤーは playerStats、NPC は stats と style を持つ。同じ種なら同じ', () => {
+  const town = createTown({ seed: 11 });
+  for (const p of town.people) {
+    assert.equal(p.coins, COIN.startCoins);
+    assert.equal(p.hp, p.stats.maxHp);
+    assert.equal(p.stamina, p.stats.maxStamina);
+  }
+  assert.deepEqual(town.player.stats, playerStats());
+  for (const p of town.people.slice(1)) {
+    assert.ok(p.stats);
+    assert.ok(p.style);
+  }
+  const other = createTown({ seed: 11 });
+  town.people.slice(1).forEach((p, i) => {
+    assert.deepEqual(p.stats, other.people[i + 1].stats);
+    assert.deepEqual(p.style, other.people[i + 1].style);
+  });
+});
+
+test('playerPresentCoin → stepTown: 見せた NPC が止まったまま受けて、beginPlayerFight が戦闘の材料を一度だけ返す', () => {
+  const town = townWithNeighbor();
+  const npc = town.people[1];
+  const x0 = npc.x;
+  const y0 = npc.y;
+  playerPresentCoin(town);
+  assert.ok(town.exchange.offers.length === 1);
+  const ticks = Math.ceil(COIN.decideMs / DT) + 1;
+  for (let i = 0; i < ticks; i += 1) {
+    stepTown(town, NONE, DT);
+    assert.equal(npc.x, x0);
+    assert.equal(npc.y, y0);
+  }
+  const fight = beginPlayerFight(town);
+  assert.ok(fight);
+  assert.equal(fight.opponent, npc);
+  assert.deepEqual(fight.setup.fighters[0].stats, town.player.stats);
+  assert.deepEqual(fight.setup.fighters[1].stats, npc.stats);
+  assert.equal(fight.setup.npcStyle, npc.style);
+  assert.deepEqual(fight.setup.looks, [0, npc.look]);
+  assert.equal(beginPlayerFight(town), null);
+});
+
+test('endPlayerFight: winner 0 でプレイヤー +1・NPC −1、1 で逆、null で増減なし。HP・スタミナは書き戻さない', () => {
+  const cases = [
+    [0, 1, -1],
+    [1, -1, 1],
+    [null, 0, 0],
+  ];
+  for (const [winner, playerDelta, npcDelta] of cases) {
+    const { town, npc } = townInFight();
+    const hp = [town.player.hp, npc.hp];
+    const stamina = [town.player.stamina, npc.stamina];
+    endPlayerFight(town, {
+      winner,
+      reason: 'ko',
+      fighters: [
+        { hp: 1, stamina: 2 },
+        { hp: 3, stamina: 4 },
+      ],
+    });
+    assert.equal(town.player.coins, COIN.startCoins + playerDelta, `winner ${winner}`);
+    assert.equal(npc.coins, COIN.startCoins + npcDelta, `winner ${winner}`);
+    assert.deepEqual([town.player.hp, npc.hp], hp);
+    assert.deepEqual([town.player.stamina, npc.stamina], stamina);
+    assert.equal(town.exchange.offers.length, 0);
+  }
+});
+
+test('街で NPC が見せてくる流れ: 同じ種なら毎ティックのオファーと位置が同じで、少なくとも1回オファーができ、断った NPC はしばらく見せてこない', () => {
+  const make = () => {
+    const town = createTown({ seed: 21, npcCount: 4, map: openMap() });
+    town.people.slice(1).forEach((p, i) => {
+      p.x = town.player.x + 10 + i * 6;
+      p.y = town.player.y;
+    });
+    return town;
+  };
+  const a = make();
+  const b = make();
+  let made = false;
+  const ticks = Math.round((120 * 1000) / DT);
+  for (let t = 0; t < ticks; t += 1) {
+    stepTown(a, NONE, DT);
+    stepTown(b, NONE, DT);
+    assert.deepEqual(offerList(a), offerList(b), `tick ${t}`);
+    assert.deepEqual(positions(a), positions(b), `tick ${t}`);
+    if (a.exchange.offers.length > 0) made = true;
+  }
+  assert.ok(made, 'オファーができない');
+
+  const town = make();
+  let challenger = null;
+  for (let t = 0; t < ticks && challenger === null; t += 1) {
+    stepTown(town, NONE, DT);
+    const offer = askedBy(town.exchange, town.player);
+    if (offer) challenger = offer.from;
+  }
+  assert.ok(challenger, '見せてこない');
+  playerRefuseCoin(town);
+  const until = Math.floor((COIN.refuseCooldownMs - 500) / DT);
+  for (let t = 0; t < until; t += 1) {
+    stepTown(town, NONE, DT);
+    for (const o of town.exchange.offers) {
+      if (o.phase === 'declined') continue; // 断った印の間のオファーは残る
+      assert.ok(!(o.from === challenger && o.to === town.player), `tick ${t}`);
+    }
+  }
 });
