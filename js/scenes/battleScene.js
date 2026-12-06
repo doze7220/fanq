@@ -23,14 +23,18 @@ export class BattleScene extends Scene {
    * @param {import('../rules/npcFighting.js').NpcStyle} setup.npcStyle NPC の戦い方
    * @param {number} setup.seed NPC の戦い方の乱数の種
    * @param {function(import('../rules/battle.js').BattleOutcome): void} [setup.onResult] 結果の受け取り先。決着したティックに1回呼ぶ（update の中なので、受け取り先でシーンの操作をしてよい）。街から入ったときは街のシーンが渡す
+   * @param {function(CanvasRenderingContext2D): void} [setup.drawBackdrop] 背景の描き方。街から入ったときは街のシーンがズームのつなぎの描き方（街並みの背景）を渡す。渡さないとき（開発用の起動方法）は単色の背景（drawBattleBackdrop）
+   * @param {?function(CanvasRenderingContext2D): void} [setup.drawOverlay] 二人の後・表示の前に重ねる描き方（時間帯の色合いなど）。渡さないときは重ねるものは無し
    */
-  constructor({ fighters, looks, npcStyle, seed, onResult = () => {} }) {
+  constructor({ fighters, looks, npcStyle, seed, onResult = () => {}, drawBackdrop = drawBattleBackdrop, drawOverlay = null }) {
     super();
     this.fighterSetups = fighters;
     this.looks = looks;
     this.npcStyle = npcStyle;
     this.seed = seed;
     this.onResult = onResult;
+    this.drawBackdrop = drawBackdrop;
+    this.drawOverlay = drawOverlay;
   }
 
   /**
@@ -56,7 +60,7 @@ export class BattleScene extends Scene {
   }
 
   /**
-   * 主レイヤーに、背景 → 二人 → 表示の順で描く。状態は変えない。
+   * 主レイヤーに、背景（drawBackdrop）→ 二人 → 重ねるもの（drawOverlay。あれば）→ 表示の順で描く。状態は変えない。
    * @param {CanvasRenderingContext2D} ctx 論理座標で描ける描画コンテキスト
    * @param {string} layer 描画対象のレイヤー名
    * @returns {void}
@@ -64,7 +68,7 @@ export class BattleScene extends Scene {
   draw(ctx, layer) {
     if (layer !== LAYERS.main) return;
     const nowMs = this.battle.elapsedMs;
-    drawBattleBackdrop(ctx);
+    this.drawBackdrop(ctx);
     this.fighterPainter.drawFighter(ctx, this.battle.fighters[0], {
       look: this.looks[0],
       x: BATTLE_VIEW.playerX,
@@ -77,6 +81,7 @@ export class BattleScene extends Scene {
       facing: 'left',
       nowMs,
     });
+    if (this.drawOverlay !== null) this.drawOverlay(ctx);
     drawBattleHud(ctx, this.battle);
   }
 
