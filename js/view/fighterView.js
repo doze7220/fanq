@@ -12,30 +12,19 @@ import { PersonPainter } from './personView.js';
 export const FIGHTER_POSE_KEYS = Object.freeze(['idle', 'attack', 'windup', 'guard', 'flinch', 'winded', 'down']);
 
 /**
- * 動きから絵への表（startup 以外）。鍵は js/rules/fighter.js の FIGHTER_ACTIONS の値の文字列（view は rules を import できないため文字列で持つ。
+ * 動きから絵への表。鍵は js/rules/fighter.js の FIGHTER_ACTIONS の値の文字列（view は rules を import できないため文字列で持つ。
  * 動きを足すときは js/rules/fighter.js の先頭のコメントの手順でここにも足す）。値は焼き付けた絵の鍵（FIGHTER_POSE_KEYS）。
+ * windup（振りかぶり）は振りかぶりの絵、recovery（パンチが当たった後の戻り）は攻撃の絵。
  * @type {Readonly<Record<string, string>>}
  */
 const ACTION_POSES = Object.freeze({
   idle: 'idle',
+  windup: 'windup',
   recovery: 'attack',
-  stun: 'attack',
   guard: 'guard',
   flinch: 'flinch',
   winded: 'winded',
   down: 'down',
-});
-
-/**
- * 攻撃の出（startup）の絵の表。鍵は攻撃の名前（js/tuning.js の ATTACKS の鍵）。
- * pose は焼き付けた絵の鍵、pulled が真なら自分の後ろ側へ BATTLE_VIEW.startupPullDots ドットずらして描く（拳を引いた溜め）。
- * 攻撃を足すときは js/tuning.js の先頭のコメントの手順でここにも足す。
- * @type {Readonly<Record<string, { pose: string, pulled: boolean }>>}
- */
-const STARTUP_POSES = Object.freeze({
-  z: Object.freeze({ pose: 'attack', pulled: true }),
-  x: Object.freeze({ pose: 'attack', pulled: true }),
-  c: Object.freeze({ pose: 'windup', pulled: false }),
 });
 
 /**
@@ -77,22 +66,13 @@ export class FighterPainter {
    * @param {import('../rules/fighter.js').Fighter} fighter 戦う人の状態（読むだけ）
    * @param {{ look: number, x: number, facing: string, nowMs: number }} placement look は見た目の番号、x は足元のドット x、facing は 'right' か 'left'、nowMs は試合の経過時間（battle.elapsedMs）
    * @returns {void}
-   * @throws {Error} 表に無い動き・攻撃の名前のとき、焼き付けていない見た目の番号のとき
+   * @throws {Error} 表に無い動きのとき、焼き付けていない見た目の番号のとき
    */
   drawFighter(ctx, fighter, { look, x, facing, nowMs }) {
     const sign = facing === 'right' ? 1 : -1;
-    let poseKey;
-    let pull = 0;
-    if (fighter.action === 'startup') {
-      const entry = STARTUP_POSES[fighter.attack];
-      if (entry === undefined) throw new Error(`fighterView: 攻撃 '${fighter.attack}' の出の絵がありません`);
-      poseKey = entry.pose;
-      if (entry.pulled) pull = BATTLE_VIEW.startupPullDots;
-    } else {
-      poseKey = ACTION_POSES[fighter.action];
-      if (poseKey === undefined) throw new Error(`fighterView: 動き '${fighter.action}' の絵がありません`);
-    }
-    this.painter.drawPose(ctx, look, poseKey, 0, facing, x - sign * pull, BATTLE_VIEW.footY);
+    const poseKey = ACTION_POSES[fighter.action];
+    if (poseKey === undefined) throw new Error(`fighterView: 動き '${fighter.action}' の絵がありません`);
+    this.painter.drawPose(ctx, look, poseKey, 0, facing, x, BATTLE_VIEW.footY);
     const struck = fighter.struck;
     if (struck !== null && nowMs - struck.atMs < BATTLE_VIEW.markMs) {
       this.drawMark(ctx, struck.kind, x + sign * BATTLE_VIEW.markOffsetX, BATTLE_VIEW.footY - BATTLE_VIEW.markOffsetY);

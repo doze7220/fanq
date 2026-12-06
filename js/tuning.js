@@ -239,8 +239,8 @@ export const NPC_STYLE = Object.freeze({
 });
 
 /**
- * 戦闘の画面の位置と倍率。キャラの位置・ずらし・火花の大きさはドット（戦闘の画面のドット座標は SCREEN ÷ scale = 240×135）、線の太さ・文字の大きさは論理座標のピクセル。表示（HUD）の大きさ・位置も論理座標のピクセル。
- * @type {{ scale: number, playerX: number, npcX: number, footY: number, floorLineWidth: number, startupPullDots: number, markMs: number, markOffsetX: number, markOffsetY: number, sparkDots: number, markTextSize: number, hudMargin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, timerTextSize: number, resultTextSize: number, hintTextSize: number, hintOffsetY: number }}
+ * 戦闘の画面の位置と倍率。キャラの位置・火花の大きさはドット（戦闘の画面のドット座標は SCREEN ÷ scale = 240×135）、線の太さ・文字の大きさは論理座標のピクセル。表示（HUD）の大きさ・位置も論理座標のピクセル。
+ * @type {{ scale: number, playerX: number, npcX: number, footY: number, floorLineWidth: number, markMs: number, markOffsetX: number, markOffsetY: number, sparkDots: number, markTextSize: number, hudMargin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, timerTextSize: number, resultTextSize: number, hintTextSize: number, hintOffsetY: number }}
  */
 export const BATTLE_VIEW = Object.freeze({
   /** 戦闘の画面で1ドットを論理解像度の何ピクセルで描くか（整数。SCREEN の幅・高さを割り切る値にする）。 */
@@ -253,8 +253,6 @@ export const BATTLE_VIEW = Object.freeze({
   footY: 116,
   /** 床の線の太さ（論理座標のピクセル）。 */
   floorLineWidth: 4,
-  /** 攻撃の出の間（Z・X）に、自分の後ろ側へずらして描く距離（ドット。拳を引いた溜めに見せる）。 */
-  startupPullDots: 2,
   /** 当たり・ガードの印を出しておく時間（ミリ秒。試合の経過時間で数える）。 */
   markMs: 300,
   /** 印を出す位置の、受けた側の足元から攻撃した側へのずれ（ドット）。 */
