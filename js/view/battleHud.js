@@ -25,10 +25,10 @@ const HUD_COLORS = Object.freeze({
 const RESULT_TEXTS = Object.freeze({ win: '勝ち', lose: '負け', draw: '引き分け' });
 
 /**
- * 開発用の起動方法の、決着の後の案内の文字。
+ * 開発用の起動方法の、決着の後の案内の文字の、キーの表示名より後ろの部分。
  * @type {string}
  */
-const RETRY_HINT_TEXT = 'Enter キーで次の相手と戦う';
+const RETRY_HINT_SUFFIX = ' キーで次の相手と戦う';
 
 /**
  * 文字を描くときのフォント指定（大きさだけ変える）。
@@ -122,14 +122,15 @@ export function drawBattleHud(ctx, battle) {
 /**
  * 開発用の起動方法の、決着の後の案内を描く（勝敗の文字の下）。
  * @param {CanvasRenderingContext2D} ctx 描く先
+ * @param {string} keyLabel 再戦のキーの表示名（キーを知っているシーンが渡す。案内は「<keyLabel> キーで次の相手と戦う」になる）
  * @returns {void}
  */
-export function drawRetryHint(ctx) {
+export function drawRetryHint(ctx, keyLabel) {
   ctx.save();
   ctx.fillStyle = HUD_COLORS.hint;
   ctx.font = fontOf(BATTLE_VIEW.hintTextSize);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(RETRY_HINT_TEXT, SCREEN.width / 2, SCREEN.height / 2 + BATTLE_VIEW.hintOffsetY);
+  ctx.fillText(`${keyLabel}${RETRY_HINT_SUFFIX}`, SCREEN.width / 2, SCREEN.height / 2 + BATTLE_VIEW.hintOffsetY);
   ctx.restore();
 }
