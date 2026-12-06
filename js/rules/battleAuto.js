@@ -8,12 +8,11 @@ import { createNpcBrain, npcBattleInput } from './npcFighting.js';
 import { createRng } from './rng.js';
 
 /**
- * 早回しで戦う一人の材料。hp・stamina の省略は最大。
+ * 早回しで戦う一人の材料。hp の省略は最大。
  * @typedef {Object} AutoFighterSetup
  * @property {import('./fighterStats.js').FighterStats} stats ステータス
  * @property {import('./npcFighting.js').NpcStyle} style 戦い方
  * @property {number} [hp] 始めの HP
- * @property {number} [stamina] 始めのスタミナ
  */
 
 /**
@@ -40,7 +39,7 @@ export function createAutoBattle({ fighters, seed, stepMs = BATTLE.simStepMs, ti
 
 /**
  * 1刻み（stepMs）だけ進める。二人の npcBattleInput（0 → 1）を stepBattle に渡す。このファイルの中だけで使う。
- * プレイヤーの操作と同じ BattleInput の形（そのティックに押した Z の回数 presses とガードを押しているか guard）を渡すので、シーンの戦闘と同じルールが動く。
+ * プレイヤーの操作と同じ BattleInput の形（そのティックの前後の歩き move とパンチの種類 punch）を渡すので、シーンの戦闘と同じルールが動く。
  * @param {AutoBattle} auto 戦闘（書き換わる）
  * @returns {boolean} この刻みで決着したら true
  */
@@ -77,7 +76,7 @@ export function advanceAutoBattle(auto, dt) {
  * createAutoBattle と1刻みのくり返しでできている。制限時間で必ず決着するため、回数の上限（制限時間 / 刻み + 1）を超えたら Error を投げる（起きないことの保険）。
  * 乱数の引き方は createAutoBattle のとおりなので、同じ種なら同じ結果になる。
  * @param {{ fighters: [AutoFighterSetup, AutoFighterSetup], seed: number, stepMs?: number, timeLimitMs?: number }} options 二人の材料・乱数の種・1刻み（省略は BATTLE.simStepMs）・制限時間（省略は BATTLE.timeLimitMs）
- * @returns {import('./battle.js').BattleOutcome} 決着の結果（勝敗と二人の残りの HP・スタミナ）
+ * @returns {import('./battle.js').BattleOutcome} 決着の結果（勝敗と二人の残りの HP）
  */
 export function runAutoBattle({ fighters, seed, stepMs = BATTLE.simStepMs, timeLimitMs = BATTLE.timeLimitMs }) {
   const auto = createAutoBattle({ fighters, seed, stepMs, timeLimitMs });

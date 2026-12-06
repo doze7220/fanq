@@ -1,4 +1,4 @@
-/** 責務: 描画なしの戦闘（js/rules/battleAuto.js）が必ず決着すること・同じ種で同じ結果になること・渡した HP・スタミナから始まること・少しずつ進めても早回しと同じ結果になることを確かめる。 */
+/** 責務: 描画なしの戦闘（js/rules/battleAuto.js）が必ず決着すること・同じ種で同じ結果になること・渡した HP から始まること・少しずつ進めても早回しと同じ結果になることを確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAutoBattle, createAutoBattle, advanceAutoBattle } from '../js/rules/battleAuto.js';
@@ -57,23 +57,11 @@ test('同じ種なら同じ結果になる', () => {
   }
 });
 
-test('fighters に渡した HP・スタミナで始まる（最大から始まっていない）', () => {
+test('fighters に渡した HP で始まる（最大から始まっていない）', () => {
   const stepMs = BATTLE.simStepMs;
-  const style = {
-    peakPerSec: 0.001,
-    troughRatio: 1,
-    periodMs: 1000,
-    jitter: 0,
-    guardCalm: 0,
-    guardTired: 0,
-    guardVsMash: 0,
-    tiredRatio: 0,
-  };
-  const stats = { maxHp: 100, power: 1, maxStamina: 100 };
-  const starts = [
-    { hp: 40, stamina: 30 },
-    { hp: 70, stamina: 50 },
-  ];
+  const style = rollNpcStyle(createRng(1));
+  const stats = { maxHp: 100, power: 1 };
+  const starts = [{ hp: 40 }, { hp: 70 }];
   const outcome = runAutoBattle({
     fighters: starts.map((start) => ({ stats, style, ...start })),
     seed: 1,
@@ -82,11 +70,9 @@ test('fighters に渡した HP・スタミナで始まる（最大から始ま�
   });
   assert.equal(outcome.reason, 'timeUp');
   assert.equal(outcome.winner, null);
-  const regen = (BATTLE.staminaRegenPerSec * stepMs) / 1000;
   for (let i = 0; i < 2; i++) {
     assert.equal(outcome.fighters[i].hp, starts[i].hp);
-    assert.ok(Math.abs(outcome.fighters[i].stamina - (starts[i].stamina + regen)) < 1e-9);
-    assert.ok(outcome.fighters[i].stamina < stats.maxStamina);
+    assert.ok(outcome.fighters[i].hp < stats.maxHp);
   }
 });
 
