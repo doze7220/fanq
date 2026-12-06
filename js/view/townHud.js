@@ -1,18 +1,17 @@
 /**
- * 責務: 街の画面の表示（プレイヤーの HP とスタミナのバーと数値、所持コイン、プレイヤーの順位、時刻と時間帯の名前、コインを見せられているときの受ける／断るの案内、建物の入口の案内）を描く。
+ * 責務: 街の画面の表示（プレイヤーの HP のバーと数値、所持コイン、プレイヤーの順位、時刻と時間帯の名前、コインを見せられているときの受ける／断るの案内、建物の入口の案内）を描く。
  * 人の状態は読むだけで書き換えない。論理座標で描くので、カメラが動いても同じ位置に出る。
  */
 import { SCREEN, TOWN_HUD } from '../tuning.js';
 
 /**
  * 表示の色（hintBack 以外は戦闘の表示と同じ色。hintBack は案内の帯の色で、このファイルだけ）。
- * @type {{ barBack: string, barFrame: string, hp: string, stamina: string, text: string, hintBack: string }}
+ * @type {{ barBack: string, barFrame: string, hp: string, text: string, hintBack: string }}
  */
 const HUD_COLORS = Object.freeze({
   barBack: '#222222',
   barFrame: '#ffffff',
   hp: '#3ecf5a',
-  stamina: '#f2c230',
   text: '#ffffff',
   hintBack: 'rgba(0, 0, 0, 0.5)',
 });
@@ -77,16 +76,15 @@ function drawBar(ctx, { x, y, height, ratio, color, label }) {
 }
 
 /**
- * プレイヤーの HP バー・スタミナバー・所持コインを画面の左上に描く。状態は読むだけ。
+ * プレイヤーの HP バー・所持コインを画面の左上に描く。状態は読むだけ。
  * @param {CanvasRenderingContext2D} ctx 描く先
- * @param {{ hp: number, stamina: number, coins: number, stats: { maxHp: number, maxStamina: number } }} player プレイヤー（読むだけ）
+ * @param {{ hp: number, coins: number, stats: { maxHp: number } }} player プレイヤー（読むだけ）
  * @returns {void}
  */
 export function drawTownHud(ctx, player) {
   ctx.save();
   const x = TOWN_HUD.margin;
   const hpY = TOWN_HUD.margin;
-  const staminaY = staminaBarY();
   drawBar(ctx, {
     x,
     y: hpY,
@@ -94,14 +92,6 @@ export function drawTownHud(ctx, player) {
     ratio: player.hp / player.stats.maxHp,
     color: HUD_COLORS.hp,
     label: `${player.hp}/${player.stats.maxHp}`,
-  });
-  drawBar(ctx, {
-    x,
-    y: staminaY,
-    height: TOWN_HUD.staminaBarHeight,
-    ratio: player.stamina / player.stats.maxStamina,
-    color: HUD_COLORS.stamina,
-    label: `${Math.floor(player.stamina)}/${player.stats.maxStamina}`,
   });
   ctx.fillStyle = HUD_COLORS.text;
   ctx.font = fontOf(TOWN_HUD.coinTextSize);
@@ -112,19 +102,11 @@ export function drawTownHud(ctx, player) {
 }
 
 /**
- * スタミナバーの上端の y（論理座標）。drawTownHud の描く位置と coinTextY の元になる、ここだけで求める値。
- * @returns {number} スタミナバーの上端の y
- */
-function staminaBarY() {
-  return TOWN_HUD.margin + TOWN_HUD.hpBarHeight + TOWN_HUD.barGap;
-}
-
-/**
  * 所持コインの文字の上端の y（論理座標）。drawTownHud の描く位置と、その下に置く順位の位置の元になる。
  * @returns {number} 所持コインの文字の上端の y
  */
 function coinTextY() {
-  return staminaBarY() + TOWN_HUD.staminaBarHeight + TOWN_HUD.barGap;
+  return TOWN_HUD.margin + TOWN_HUD.hpBarHeight + TOWN_HUD.barGap;
 }
 
 /**

@@ -360,19 +360,17 @@ export const COIN_VIEW = Object.freeze({
 });
 
 /**
- * 街の画面の表示（プレイヤーの HP・スタミナ・所持コインと案内）の数値。
- * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number, hintPad: number, clockTextSize: number, clockMinuteStep: number, rankTextSize: number }}
+ * 街の画面の表示（プレイヤーの HP・所持コインと案内）の数値。
+ * @type {{ margin: number, barWidth: number, hpBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number, hintPad: number, clockTextSize: number, clockMinuteStep: number, rankTextSize: number }}
  */
 export const TOWN_HUD = Object.freeze({
   /** 画面の左上の余白（論理座標のピクセル）。 */
   margin: 16,
-  /** HP バー・スタミナバーの幅（論理座標のピクセル）。 */
+  /** HP バーの幅（論理座標のピクセル）。 */
   barWidth: 200,
   /** HP バーの高さ（論理座標のピクセル）。 */
   hpBarHeight: 18,
-  /** スタミナバーの高さ（論理座標のピクセル）。 */
-  staminaBarHeight: 12,
-  /** HP バーとスタミナバーの間（論理座標のピクセル）。 */
+  /** HP バーと所持コインの文字の間、所持コインと順位の間（論理座標のピクセル）。 */
   barGap: 4,
   /** バーの枠の線の太さ（論理座標のピクセル）。 */
   barFrameWidth: 2,
