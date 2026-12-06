@@ -115,9 +115,11 @@ export const GALLERY = Object.freeze({
 
 /**
  * 戦闘全体の数値。
- * @type {{ timeLimitMs: number, staminaRegenPerSec: number, guardRegenRatio: number, windedMs: number, windedRecoverRatio: number, flinchMs: number, minDamage: number, simStepMs: number }}
+ * @type {{ bodyHalfWidth: number, timeLimitMs: number, staminaRegenPerSec: number, guardRegenRatio: number, windedMs: number, windedRecoverRatio: number, flinchMs: number, minDamage: number, simStepMs: number }}
  */
 export const BATTLE = Object.freeze({
+  /** 体の幅の半分（ドット。戦闘の画面のドット）。idle の絵の胴の幅に合わせる。体と体の間・舞台の端での止め方は js/rules/battleStage.js が求める。 */
+  bodyHalfWidth: 5,
   /** 1試合の制限時間（ミリ秒）。 */
   timeLimitMs: 60000,
   /** 何も押していない待機中のスタミナの回復（1秒あたり）。 */
@@ -245,9 +247,9 @@ export const NPC_STYLE = Object.freeze({
 export const BATTLE_VIEW = Object.freeze({
   /** 戦闘の画面で1ドットを論理解像度の何ピクセルで描くか（整数。SCREEN の幅・高さを割り切る値にする）。 */
   scale: 4,
-  /** プレイヤー（左・右向き）の足元の x（ドット）。 */
+  /** 左に立つ人の始まりの足元の x（ドット）。戦闘の舞台の始まりの立ち位置（js/rules/battleStage.js の standardStage）とズームのつなぎがこの値を使う。 */
   playerX: 104,
-  /** NPC（右・左向き）の足元の x（ドット）。 */
+  /** 右に立つ人の始まりの足元の x（ドット）。戦闘の舞台の始まりの立ち位置（js/rules/battleStage.js の standardStage）とズームのつなぎがこの値を使う。 */
   npcX: 136,
   /** 二人の足元の y と、床の上端（ドット）。 */
   footY: 116,
