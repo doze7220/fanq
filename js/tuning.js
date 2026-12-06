@@ -250,7 +250,7 @@ export const NPC_STYLE = Object.freeze({
 
 /**
  * 戦闘の画面の位置と倍率。キャラの位置・火花の大きさはドット（戦闘の画面のドット座標は SCREEN ÷ scale = 240×135）、線の太さ・文字の大きさは論理座標のピクセル。表示（HUD）の大きさ・位置も論理座標のピクセル。
- * @type {{ scale: number, playerX: number, npcX: number, footY: number, floorLineWidth: number, markMs: number, markOffsetX: number, markOffsetY: number, sparkDots: number, markTextSize: number, hudMargin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, timerTextSize: number, resultTextSize: number, hintTextSize: number, hintOffsetY: number, recordTextSize: number, recordMargin: number }}
+ * @type {{ scale: number, playerX: number, npcX: number, footY: number, floorLineWidth: number, markMs: number, markOffsetX: number, markOffsetY: number, sparkDots: number, markTextSize: number, hudMargin: number, barWidth: number, hpBarHeight: number, barFrameWidth: number, textSize: number, timerTextSize: number, resultTextSize: number, hintTextSize: number, hintOffsetY: number, recordTextSize: number, recordMargin: number }}
  */
 export const BATTLE_VIEW = Object.freeze({
   /** 戦闘の画面で1ドットを論理解像度の何ピクセルで描くか（整数。SCREEN の幅・高さを割り切る値にする）。 */
@@ -275,14 +275,10 @@ export const BATTLE_VIEW = Object.freeze({
   markTextSize: 28,
   /** 表示（HUD）の画面の端からの余白（論理座標のピクセル）。 */
   hudMargin: 24,
-  /** HP バー・スタミナバーの幅（論理座標のピクセル）。 */
+  /** HP バーの幅（論理座標のピクセル）。 */
   barWidth: 380,
   /** HP バーの高さ（論理座標のピクセル）。 */
   hpBarHeight: 30,
-  /** スタミナバーの高さ（論理座標のピクセル）。 */
-  staminaBarHeight: 18,
-  /** HP バーとスタミナバーの間（論理座標のピクセル）。 */
-  barGap: 6,
   /** バーの枠の線の太さ（論理座標のピクセル）。 */
   barFrameWidth: 2,
   /** バーの中の数値の大きさ（論理座標のピクセル）。 */

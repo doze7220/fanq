@@ -1,18 +1,17 @@
 /**
- * 責務: 戦闘の表示（二人の HP とスタミナのバーと数値、残り時間、勝敗の文字、開発用の案内）を描く。
+ * 責務: 戦闘の表示（二人の HP のバーと数値、残り時間、勝敗の文字、開発用の案内）を描く。
  * 戦闘の状態は読むだけで書き換えない。
  */
 import { BATTLE_VIEW, SCREEN } from '../tuning.js';
 
 /**
  * 表示の色。
- * @type {{ barBack: string, barFrame: string, hp: string, stamina: string, text: string, result: string, hint: string }}
+ * @type {{ barBack: string, barFrame: string, hp: string, text: string, result: string, hint: string }}
  */
 const HUD_COLORS = Object.freeze({
   barBack: '#222222',
   barFrame: '#ffffff',
   hp: '#3ecf5a',
-  stamina: '#f2c230',
   text: '#ffffff',
   result: '#ffe14d',
   hint: '#ffffff',
@@ -64,7 +63,7 @@ function drawBar(ctx, { x, y, height, ratio, fromRight, color, label }) {
 }
 
 /**
- * 戦う人1人の HP バーとスタミナバーを描く。
+ * 戦う人1人の HP バーを描く。
  * @param {CanvasRenderingContext2D} ctx 描く先
  * @param {import('../rules/fighter.js').Fighter} fighter 戦う人の状態（読むだけ）
  * @param {boolean} onRight 画面の右側に描くか（右寄せで、右から減る）
@@ -81,15 +80,6 @@ function drawFighterBars(ctx, fighter, onRight) {
     fromRight: onRight,
     color: HUD_COLORS.hp,
     label: `${fighter.hp}/${fighter.stats.maxHp}`,
-  });
-  drawBar(ctx, {
-    x,
-    y: hpY + BATTLE_VIEW.hpBarHeight + BATTLE_VIEW.barGap,
-    height: BATTLE_VIEW.staminaBarHeight,
-    ratio: fighter.stamina / fighter.stats.maxStamina,
-    fromRight: onRight,
-    color: HUD_COLORS.stamina,
-    label: `${Math.floor(fighter.stamina)}/${fighter.stats.maxStamina}`,
   });
 }
 
