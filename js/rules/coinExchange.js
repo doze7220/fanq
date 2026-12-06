@@ -1,5 +1,5 @@
 /**
- * 責務: コインのやり取り（見せる人と見せられる人）の状態と1ティック分の進行、見せる相手の選び方、ファイトを受ける条件、NPC が見せてくる判断、コインの受け渡し、目覚めの1枚、やり取りの取り消し。
+ * 責務: コインのやり取り（見せる人と見せられる人）の状態と1ティック分の進行、見せる相手の選び方、ファイトを受ける条件、NPC が見せてくる判断（NPC 同士の組を含む）、コインの受け渡し、目覚めの1枚、やり取りの取り消し。
  * 所持コインを増減させるのは settleCoins（受け渡し）と giveWakeCoin（目覚めの1枚）だけ、受ける条件は canAcceptFight だけ、コインを出せるかは hasCoin だけで判定する（ほかで数え直さない）。
  */
 import { COIN } from '../tuning.js';
@@ -329,7 +329,7 @@ export function startApproach(ex, challenger, target, { autoAnswer }) {
 
 /**
  * challenger が target にコインを見せに行くかを判断する。次をすべて満たすときだけ乱数を1回引き
- * （rng.next() < COIN.challengePerSec × dt / 1000）、真なら startApproach を呼ぶ。満たさないときは乱数を引かない。
+ * （rng.next() < perSec × dt / 1000。perSec の省略時は COIN.challengePerSec）、真なら startApproach を呼ぶ。満たさないときは乱数を引かない。
  * 条件: 別の人・どちらもやり取りの途中でない・target に近づいている人がいない・challenger が canAcceptFight・
  * target が hasCoin・距離が COIN.noticeDots 以内・二人の組にしばらく見せない時間が残っていない。
  * @param {CoinExchange} ex 状態
@@ -337,10 +337,10 @@ export function startApproach(ex, challenger, target, { autoAnswer }) {
  * @param {Fighter} target 見せられる人
  * @param {{next: function(): number}} rng 乱数（rng.js の createRng の戻り値）
  * @param {number} dt 経過時間（ミリ秒）
- * @param {{autoAnswer: boolean}} options autoAnswer: 見せられた人が自分で決めるか
+ * @param {{autoAnswer: boolean, perSec?: number}} options autoAnswer: 見せられた人が自分で決めるか／perSec: 組ごとの1秒あたりの確率（省略時は COIN.challengePerSec）
  * @returns {boolean} 近づき始めたら真
  */
-export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer }) {
+export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer, perSec = COIN.challengePerSec }) {
   if (challenger === target) return false;
   if (isEngaged(ex, challenger) || isEngaged(ex, target)) return false;
   if (ex.offers.some((o) => o.phase === OFFER_PHASES.approach && o.to === target)) return false;
@@ -349,9 +349,38 @@ export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer 
   const cooling = ex.cooldowns.some((c) => (c.aId === challenger.id && c.bId === target.id)
     || (c.aId === target.id && c.bId === challenger.id));
   if (cooling) return false;
-  if (!(rng.next() < COIN.challengePerSec * dt / 1000)) return false;
+  if (!(rng.next() < perSec * dt / 1000)) return false;
   startApproach(ex, challenger, target, { autoAnswer });
   return true;
+}
+
+/**
+ * people の中の NPC 同士の組（見せる人 × 見せられる人）ごとに considerChallenge を回す（autoAnswer は真）。
+ * 重くならないよう、乱数を引く前の安い条件で先に外す。順番: (1) ティックの始めに、見せる人の候補（isEngaged でなく canAcceptFight）と
+ * 見せられる人の候補（isEngaged でなく hasCoin）を1回だけ絞る → (2) 組ごとに、同じ人でなく、距離の2乗が COIN.noticeDots の2乗以内のときだけ
+ * considerChallenge を呼ぶ（中で全部の条件を見直すので、回している途中で状態が変わっても正しい）→ (3) 近づき始めた見せる人の残りの組は回さない。
+ * 回す順は people の並び順（見せる人が外側、見せられる人が内側）なので、同じ並びなら乱数の引き方も同じになる。
+ * people に誰を入れるか（いない人・プレイヤーを除く）は呼ぶ側が決める。このファイルはプレイヤーを知らない。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter[]} people 見せ合いに加わる人
+ * @param {{next: function(): number}} rng 乱数（rng.js の createRng の戻り値）
+ * @param {number} dt 経過時間（ミリ秒）
+ * @param {{perSec: number}} options perSec: 組ごとの1秒あたりの確率（COIN.npcChallengePerSec を渡す）
+ * @returns {void}
+ */
+export function considerChallengesAmong(ex, people, rng, dt, { perSec }) {
+  const challengers = people.filter((p) => !isEngaged(ex, p) && canAcceptFight(p));
+  const targets = people.filter((p) => !isEngaged(ex, p) && hasCoin(p));
+  const noticeSq = COIN.noticeDots * COIN.noticeDots;
+  for (const challenger of challengers) {
+    for (const target of targets) {
+      if (challenger === target) continue;
+      const dx = target.x - challenger.x;
+      const dy = target.y - challenger.y;
+      if (dx * dx + dy * dy > noticeSq) continue;
+      if (considerChallenge(ex, challenger, target, rng, dt, { autoAnswer: true, perSec })) break;
+    }
+  }
 }
 
 /**

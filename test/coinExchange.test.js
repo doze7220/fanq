@@ -1,4 +1,4 @@
-/** 責務: コインのやり取り（js/rules/coinExchange.js）の、見せる相手の選び方・見せる・受ける条件・答える・コインの受け渡し・NPC が見せてくる判断と1ティックの進行・やり取りの取り消し・目覚めの1枚を確かめる。 */
+/** 責務: コインのやり取り（js/rules/coinExchange.js）の、見せる相手の選び方・見せる・受ける条件・答える・コインの受け渡し・NPC が見せてくる判断（NPC 同士の組を含む）と1ティックの進行・やり取りの取り消し・目覚めの1枚を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COIN } from '../js/tuning.js';
@@ -21,6 +21,7 @@ import {
   giveWakeCoin,
   startApproach,
   considerChallenge,
+  considerChallengesAmong,
   stepExchange,
 } from '../js/rules/coinExchange.js';
 
@@ -449,4 +450,102 @@ test('同じ種の乱数で同じ人たちに considerChallenge と stepExchange
   const first = trace(7);
   assert.ok(first.some((r) => r.length > 0));
   assert.deepEqual(trace(7), first);
+});
+
+test('considerChallenge: perSec を渡すとその頻度で判断され、省略すると COIN.challengePerSec になる', () => {
+  const a = fighter(0, 100, 56);
+  // dt 1000 ms で確率は perSec そのもの。境目は乱数の値で確かめる。
+  const justBelow = { next: () => 0.3 - 1e-9 };
+  const justAbove = { next: () => 0.3 };
+  assert.equal(considerChallenge(createCoinExchange(), fighter(1, 60, 56), a, justBelow, 1000, { autoAnswer: true, perSec: 0.3 }), true);
+  assert.equal(considerChallenge(createCoinExchange(), fighter(1, 60, 56), a, justAbove, 1000, { autoAnswer: true, perSec: 0.3 }), false);
+  const defBelow = { next: () => COIN.challengePerSec - 1e-9 };
+  const defAbove = { next: () => COIN.challengePerSec };
+  assert.equal(considerChallenge(createCoinExchange(), fighter(1, 60, 56), a, defBelow, 1000, { autoAnswer: true }), true);
+  assert.equal(considerChallenge(createCoinExchange(), fighter(1, 60, 56), a, defAbove, 1000, { autoAnswer: true }), false);
+});
+
+test('considerChallengesAmong: 条件を満たす NPC 同士の組に近づきが始まり、autoAnswer は真', () => {
+  const ex = createCoinExchange();
+  const a = fighter(1, 60, 56);
+  const b = fighter(2, 100, 56);
+  considerChallengesAmong(ex, [a, b], ALWAYS, 50, { perSec: 1 });
+  assert.equal(ex.offers.length, 1);
+  assert.equal(ex.offers[0].from, a);
+  assert.equal(ex.offers[0].to, b);
+  assert.equal(ex.offers[0].phase, OFFER_PHASES.approach);
+  assert.equal(ex.offers[0].autoAnswer, true);
+});
+
+test('considerChallengesAmong: 見せられる人の所持コインが0枚なら見せない・見せる人が受ける条件を欠けば見せない', () => {
+  const poor = fighter(2, 100, 56);
+  poor.coins = 0;
+  const ex1 = createCoinExchange();
+  considerChallengesAmong(ex1, [fighter(1, 60, 56), poor], ALWAYS, 50, { perSec: 1 });
+  assert.equal(ex1.offers.length, 0);
+
+  const weak = fighter(1, 60, 56);
+  weak.hp = weak.stats.maxHp * COIN.acceptHpRatio - 1;
+  const ex2 = createCoinExchange();
+  considerChallengesAmong(ex2, [weak, fighter(2, 100, 56)], ALWAYS, 50, { perSec: 1 });
+  // 弱い人は見せる側にならないが、見せられる側にはなれる（もう一人が見せる）
+  assert.equal(ex2.offers.length, 1);
+  assert.equal(ex2.offers[0].from.id, 2);
+  assert.equal(ex2.offers[0].to, weak);
+});
+
+test('considerChallengesAmong: やり取りの途中の人は見せる側にも見せられる側にも選ばれない', () => {
+  const ex = createCoinExchange();
+  const busy = fighter(1, 60, 56);
+  const other = fighter(2, 100, 56);
+  const third = fighter(3, 140, 56);
+  startApproach(ex, busy, fighter(9, 0, 0), { autoAnswer: true });
+  considerChallengesAmong(ex, [busy, other, third], ALWAYS, 50, { perSec: 1 });
+  const fresh = ex.offers.filter((o) => o.from !== busy);
+  assert.ok(fresh.length >= 1);
+  for (const o of fresh) {
+    assert.notEqual(o.from, busy);
+    assert.notEqual(o.to, busy);
+  }
+});
+
+test('considerChallengesAmong: 近づき始めた見せる人の残りの組は回さない（見せる人1人につき最大1つ）', () => {
+  const ex = createCoinExchange();
+  const a = fighter(1, 60, 56);
+  const people = [a, fighter(2, 80, 56), fighter(3, 100, 56), fighter(4, 120, 56)];
+  considerChallengesAmong(ex, people, ALWAYS, 50, { perSec: 1 });
+  for (const p of people) assert.ok(ex.offers.filter((o) => o.from === p).length <= 1);
+  assert.equal(ex.offers.filter((o) => o.from === a).length, 1);
+});
+
+test('considerChallengesAmong: 距離が noticeDots を超える組は乱数を引かず、以内の組は引く', () => {
+  let draws = 0;
+  const counting = { next: () => { draws += 1; return 0.999999; } };
+  const ex = createCoinExchange();
+  considerChallengesAmong(ex, [fighter(1, 0, 56), fighter(2, COIN.noticeDots + 1, 56)], counting, 50, { perSec: 1 });
+  assert.equal(draws, 0);
+  considerChallengesAmong(ex, [fighter(1, 0, 56), fighter(2, COIN.noticeDots, 56)], counting, 50, { perSec: 1 });
+  assert.equal(draws, 2);
+});
+
+test('considerChallengesAmong: 同じ並び・同じ種なら同じ結果になる', () => {
+  /**
+   * 同じ種で何度か回し、オファーの並びを集める。
+   * @param {number} seed 乱数の種
+   * @returns {string[]} オファーの並び
+   */
+  function trace(seed) {
+    const ex = createCoinExchange();
+    const rng = createRng(seed);
+    const people = [fighter(0, 100, 56), fighter(1, 60, 56), fighter(2, 140, 56), fighter(3, 80, 40)];
+    const rows = [];
+    for (let i = 0; i < 40; i += 1) {
+      considerChallengesAmong(ex, people, rng, 2000, { perSec: 0.5 });
+      rows.push(ex.offers.map((o) => `${o.from.id}>${o.to.id}`).join(','));
+    }
+    return rows;
+  }
+  const first = trace(3);
+  assert.ok(first.some((r) => r.length > 0));
+  assert.deepEqual(trace(3), first);
 });
