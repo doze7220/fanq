@@ -1,70 +1,61 @@
-/** 責務: NPC の戦い方（js/rules/npcFighting.js）の幅・そのティックの入力の形・連打の波・ガードのしやすさ・再現性を確かめる。 */
+/** 責務: NPC の戦い方（js/rules/npcFighting.js）の幅・そのティックの入力の形・届く距離ごとの手の出し方・下がり方・再現性を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rollNpcStyle, createNpcBrain, npcMashPerSec, npcBattleInput } from '../js/rules/npcFighting.js';
-import { createFighter, setAction, FIGHTER_ACTIONS } from '../js/rules/fighter.js';
+import { rollNpcStyle, createNpcBrain, npcBattleInput } from '../js/rules/npcFighting.js';
+import { createFighter, PUNCH_KINDS } from '../js/rules/fighter.js';
+import { inReach } from '../js/rules/battleHit.js';
 import { createRng } from '../js/rules/rng.js';
-import { NPC_STYLE } from '../js/tuning.js';
+import { NPC_STYLE, PUNCH, BATTLE } from '../js/tuning.js';
 
 /** テストの1ティックの長さ（ミリ秒）。 */
 const DT = 10;
 /** テストで使う、能力値の組。 */
-const STATS = { maxHp: 100, power: 1, maxStamina: 100 };
+const STATS = { maxHp: 100, power: 1 };
+/** 自分の足元の x（テストの置き場所の基準。ドット）。 */
+const SELF_X = 50;
 /**
  * rollNpcStyle が引く幅の項目名（NPC_STYLE の幅の鍵）。
  * @type {readonly string[]}
  */
-const SPAN_KEYS = Object.freeze(['peakPerSec', 'troughRatio', 'periodMs', 'jitter', 'guardCalm', 'guardTired', 'guardVsMash', 'tiredRatio']);
+const SPAN_KEYS = Object.freeze(['thinkMs', 'punchChance', 'straightChance', 'retreatChance', 'retreatMs']);
 
 /**
- * ガードしない（確率がすべて 0）で、乱れのない戦い方を作る。
+ * 自分（右向き）と相手（左向き）を、体と体の間が gap になる位置に作る。
+ * @param {number} gap 体と体の間（ドット）
+ * @returns {{ self: object, opponent: object }} 二人の Fighter
+ */
+function pair(gap) {
+  const self = createFighter({ stats: STATS }, SELF_X, 1);
+  const opponent = createFighter({ stats: STATS }, SELF_X + 2 * BATTLE.bodyHalfWidth + gap, -1);
+  return { self, opponent };
+}
+
+/**
+ * 考える間が短く、確率を指定できる戦い方を作る（既定はパンチも下がりもしない）。
  * @param {object} [over] 上書きする項目
  * @returns {object} NpcStyle
  */
 function plainStyle(over = {}) {
-  return {
-    peakPerSec: 6,
-    troughRatio: 0.2,
-    periodMs: 4000,
-    jitter: 0,
-    guardCalm: 0,
-    guardTired: 0,
-    guardVsMash: 0,
-    tiredRatio: 0.3,
-    ...over,
-  };
+  return { thinkMs: 50, punchChance: 0, straightChance: 0, retreatChance: 0, retreatMs: 100, ...over };
 }
 
 /**
- * 振りかぶりの途中の相手を作る。
- * @param {number} mashCount このサイクルで押した回数
- * @returns {object} Fighter
- */
-function windupOpponent(mashCount) {
-  const opponent = createFighter({ stats: STATS });
-  setAction(opponent, FIGHTER_ACTIONS.windup, null);
-  opponent.mashCount = mashCount;
-  return opponent;
-}
-
-/**
- * 同じ戦い方・同じ種で多くのティックを進め、ガードを押したティックの割合を返す。
+ * 戦い方で、同じ距離・同じ種のまま ticks 回ティックを回し、入力の並びを返す。
  * @param {object} style 戦い方
- * @param {object} self 自分
- * @param {object} opponent 相手
- * @returns {number} ガードを押したティックの割合（0〜1）
+ * @param {number} gap 体と体の間（ドット）
+ * @param {number} ticks ティック数
+ * @param {number} [seed] 乱数の種
+ * @returns {object[]} 入力の並び
  */
-function guardRate(style, self, opponent) {
-  const brain = createNpcBrain(style, createRng(42));
-  const ticks = 20000;
-  let guards = 0;
-  for (let i = 0; i < ticks; i++) {
-    if (npcBattleInput(brain, self, opponent, DT).guard) guards++;
-  }
-  return guards / ticks;
+function run(style, gap, ticks, seed = 1) {
+  const brain = createNpcBrain(style, createRng(seed));
+  const { self, opponent } = pair(gap);
+  const inputs = [];
+  for (let i = 0; i < ticks; i++) inputs.push(npcBattleInput(brain, self, opponent, DT));
+  return inputs;
 }
 
-test('rollNpcStyle はいくつもの種で NPC_STYLE の幅に収まる（8つの項目）', () => {
+test('rollNpcStyle はいくつもの種で NPC_STYLE の幅に収まる（5つの項目）', () => {
   for (let seed = 0; seed < 500; seed++) {
     const style = rollNpcStyle(createRng(seed));
     assert.deepEqual(Object.keys(style).sort(), [...SPAN_KEYS].sort());
@@ -75,98 +66,144 @@ test('rollNpcStyle はいくつもの種で NPC_STYLE の幅に収まる（8つ�
   }
 });
 
-test('同じ種なら同じ戦い方になる', () => {
+test('同じ種なら同じ戦い方になり、違う種なら違う', () => {
   assert.deepEqual(rollNpcStyle(createRng(5)), rollNpcStyle(createRng(5)));
   assert.notDeepEqual(rollNpcStyle(createRng(5)), rollNpcStyle(createRng(6)));
 });
 
-test('npcBattleInput の戻り値はいつも { presses: 0 以上の整数, guard: boolean }', () => {
-  const opponents = [
-    createFighter({ stats: STATS }),
-    windupOpponent(0),
-    windupOpponent(3),
-  ];
-  for (let seed = 0; seed < 50; seed++) {
+test('createNpcBrain は下がっておらず、最初の考える間は thinkMs のばらつきの幅に収まり、乱数を1回だけ引く', () => {
+  const style = plainStyle({ thinkMs: 500 });
+  const rng = createRng(9);
+  const brain = createNpcBrain(style, rng);
+  assert.equal(brain.retreatLeftMs, 0);
+  assert.ok(brain.untilThinkMs >= style.thinkMs * (1 - NPC_STYLE.thinkJitter));
+  assert.ok(brain.untilThinkMs <= style.thinkMs * (1 + NPC_STYLE.thinkJitter));
+  const r = createRng(9).next();
+  assert.equal(brain.untilThinkMs, style.thinkMs * (1 + NPC_STYLE.thinkJitter * (2 * r - 1)));
+  const next = createRng(9);
+  next.next();
+  assert.equal(rng.next(), next.next());
+});
+
+test('npcBattleInput の戻り値はいつも { move: -1|0|1, punch: null|jab|straight } で、毎回新しいオブジェクト', () => {
+  const gaps = [0, PUNCH.jab.reach, PUNCH.straight.reach, PUNCH.straight.reach + 10];
+  for (let seed = 0; seed < 30; seed++) {
     const rng = createRng(seed);
     const brain = createNpcBrain(rollNpcStyle(rng), rng);
-    const self = createFighter({ stats: STATS });
+    let previous = null;
     for (let i = 0; i < 300; i++) {
-      const input = npcBattleInput(brain, self, opponents[Math.floor(i / 7) % opponents.length], DT);
-      assert.deepEqual(Object.keys(input).sort(), ['guard', 'presses']);
-      assert.ok(Number.isInteger(input.presses) && input.presses >= 0);
-      assert.equal(typeof input.guard, 'boolean');
+      const { self, opponent } = pair(gaps[Math.floor(i / 11) % gaps.length]);
+      const input = npcBattleInput(brain, self, opponent, DT);
+      assert.deepEqual(Object.keys(input).sort(), ['move', 'punch']);
+      assert.ok([-1, 0, 1].includes(input.move));
+      assert.ok(input.punch === null || input.punch === PUNCH_KINDS.jab || input.punch === PUNCH_KINDS.straight);
+      assert.notEqual(input, previous);
+      previous = input;
     }
   }
 });
 
-test('連打の速さに波がある（最小が peakPerSec × troughRatio、最大が peakPerSec に近く、速いときのほうが押した回数が多い）', () => {
-  const style = plainStyle();
-  const brain = createNpcBrain(style, createRng(3));
-  const self = createFighter({ stats: STATS });
-  const opponent = createFighter({ stats: STATS });
-  const trough = style.peakPerSec * style.troughRatio;
-  const mid = (trough + style.peakPerSec) / 2;
-  let min = Infinity;
-  let max = -Infinity;
-  const fast = { presses: 0, ticks: 0 };
-  const slow = { presses: 0, ticks: 0 };
-  for (let t = 0; t < style.periodMs; t += DT) {
-    const input = npcBattleInput(brain, self, opponent, DT);
-    const perSec = npcMashPerSec(brain);
-    min = Math.min(min, perSec);
-    max = Math.max(max, perSec);
-    const bucket = perSec > mid ? fast : slow;
-    bucket.presses += input.presses;
-    bucket.ticks++;
+test('ストレートの届く距離より遠いときは、パンチを出さず前へ歩く（下がっていない間）', () => {
+  const gap = PUNCH.straight.reach + 1;
+  const { self, opponent } = pair(gap);
+  assert.equal(inReach(self, opponent, PUNCH_KINDS.straight), false);
+  const inputs = run(plainStyle({ punchChance: 1 }), gap, 500);
+  for (const input of inputs) assert.deepEqual(input, { move: 1, punch: null });
+});
+
+test('ジャブの届かない距離で出すパンチはストレートだけで、パンチは実際に出る', () => {
+  const gap = PUNCH.jab.reach + 1;
+  assert.ok(gap <= PUNCH.straight.reach);
+  const { self, opponent } = pair(gap);
+  assert.equal(inReach(self, opponent, PUNCH_KINDS.jab), false);
+  assert.equal(inReach(self, opponent, PUNCH_KINDS.straight), true);
+  // straightChance が 0 でもジャブにならず、1 でもストレート。
+  for (const straightChance of [0, 1]) {
+    const punches = run(plainStyle({ punchChance: 1, straightChance }), gap, 500)
+      .map((input) => input.punch)
+      .filter((punch) => punch !== null);
+    assert.ok(punches.length > 0, '出すときがある');
+    assert.ok(punches.every((punch) => punch === PUNCH_KINDS.straight));
   }
-  assert.ok(Math.abs(min - trough) < 0.01, `最小 ${min}`);
-  assert.ok(Math.abs(max - style.peakPerSec) < 0.01, `最大 ${max}`);
-  assert.ok(fast.ticks > 0 && slow.ticks > 0);
-  assert.ok(fast.presses / fast.ticks > slow.presses / slow.ticks, '速いときの窓のほうが多く押す');
 });
 
-test('ガードしない戦い方は guard を押さない', () => {
-  const brain = createNpcBrain(plainStyle(), createRng(4));
-  const self = createFighter({ stats: STATS, stamina: 1 });
-  const opponent = windupOpponent(5);
-  for (let i = 0; i < 2000; i++) assert.equal(npcBattleInput(brain, self, opponent, DT).guard, false);
+test('ジャブの届く距離では前へ歩かず（move が 1 にならない）、体がぶつかった距離でも同じ', () => {
+  for (const gap of [PUNCH.jab.reach, 0]) {
+    const { self, opponent } = pair(gap);
+    assert.equal(inReach(self, opponent, PUNCH_KINDS.jab), true);
+    for (const seed of [1, 2, 3]) {
+      const inputs = run(plainStyle({ punchChance: 0.5, straightChance: 0.5, retreatChance: 0.2 }), gap, 500, seed);
+      assert.ok(inputs.every((input) => input.move !== 1), `gap ${gap}`);
+      assert.ok(inputs.some((input) => input.move === 0), '止まっているときがある');
+    }
+  }
 });
 
-test('ガードを押したティックの presses は 0（押した分は捨てる）', () => {
-  const brain = createNpcBrain(plainStyle({ guardCalm: 1 }), createRng(5));
-  const self = createFighter({ stats: STATS });
-  const opponent = createFighter({ stats: STATS });
-  for (let i = 0; i < 500; i++) assert.deepEqual(npcBattleInput(brain, self, opponent, DT), { presses: 0, guard: true });
+test('届く距離でいくつもティックを回すと、パンチを出すティックも出さないティックもあり、ジャブもストレートも出る', () => {
+  const inputs = run(plainStyle({ punchChance: 0.5, straightChance: 0.5 }), 0, 2000);
+  assert.ok(inputs.some((input) => input.punch !== null));
+  assert.ok(inputs.some((input) => input.punch === null));
+  assert.ok(inputs.some((input) => input.punch === PUNCH_KINDS.jab));
+  assert.ok(inputs.some((input) => input.punch === PUNCH_KINDS.straight));
 });
 
-test('スタミナが tiredRatio を下回るときのほうが、満タンのときよりガードしやすい', () => {
-  const style = plainStyle({ guardCalm: 0.05, guardTired: 0.8, guardVsMash: 0.05, tiredRatio: 0.3 });
-  const opponent = createFighter({ stats: STATS });
-  const full = guardRate(style, createFighter({ stats: STATS }), opponent);
-  const tired = guardRate(style, createFighter({ stats: STATS, stamina: 10 }), opponent);
-  assert.ok(tired > full, `tired ${tired} full ${full}`);
+test('punchChance が 0 ならパンチを出さず、1 なら考えるたびに出す', () => {
+  assert.ok(run(plainStyle({ punchChance: 0 }), 0, 1000).every((input) => input.punch === null));
+  const brain = createNpcBrain(plainStyle({ punchChance: 1, straightChance: 1 }), createRng(2));
+  const { self, opponent } = pair(0);
+  let punches = 0;
+  for (let i = 0; i < 1000; i++) {
+    const before = brain.untilThinkMs - DT;
+    const input = npcBattleInput(brain, self, opponent, DT);
+    if (before <= 0) assert.equal(input.punch, PUNCH_KINDS.straight, '考えたティックには必ず出す');
+    else assert.equal(input.punch, null, '考えないティックには出さない');
+    if (input.punch !== null) punches++;
+  }
+  assert.ok(punches > 0);
 });
 
-test('相手が振りかぶりで mashCount >= mashAlertPresses のときのほうが、相手が待機のときよりガードしやすい', () => {
-  const style = plainStyle({ guardCalm: 0.05, guardTired: 0.05, guardVsMash: 0.6 });
-  const self = createFighter({ stats: STATS });
-  const idle = guardRate(style, self, createFighter({ stats: STATS }));
-  const alert = guardRate(style, self, windupOpponent(NPC_STYLE.mashAlertPresses));
-  assert.ok(alert > idle, `alert ${alert} idle ${idle}`);
+test('下がり始めると retreatMs の間 move は -1 で、そのティックにパンチは出さず、終われば止まる', () => {
+  const style = plainStyle({ retreatChance: 1, punchChance: 1, retreatMs: 100, thinkMs: 5000 });
+  const brain = createNpcBrain(style, createRng(4));
+  const { self, opponent } = pair(0);
+  brain.untilThinkMs = DT; // 次のティックで考える。
+  const first = npcBattleInput(brain, self, opponent, DT);
+  assert.deepEqual(first, { move: -1, punch: null });
+  assert.equal(brain.retreatLeftMs, style.retreatMs);
+  const ticks = style.retreatMs / DT;
+  for (let i = 1; i < ticks; i++) assert.equal(npcBattleInput(brain, self, opponent, DT).move, -1, `${i} 回目`);
+  assert.deepEqual(npcBattleInput(brain, self, opponent, DT), { move: 0, punch: null });
 });
 
-test('同じ種・同じ相手の状態なら同じ押し方になり、押し方は一様ではない', () => {
-  const opponents = [createFighter({ stats: STATS }), windupOpponent(2)];
-  const run = (seed) => {
+test('遠くにいても下がり始めたら下がる（前へ歩くより下がるが優先）', () => {
+  const style = plainStyle({ retreatChance: 1, retreatMs: 200 });
+  const inputs = run(style, PUNCH.straight.reach + 20, 300);
+  assert.ok(inputs.some((input) => input.move === -1));
+});
+
+test('retreatChance が 0 なら下がらず、高いと下がるときがある（NPC_STYLE の幅の上端でも）', () => {
+  for (const gap of [0, PUNCH.straight.reach + 20]) {
+    assert.ok(run(plainStyle({ retreatChance: 0 }), gap, 1000).every((input) => input.move !== -1));
+  }
+  const style = plainStyle({ retreatChance: NPC_STYLE.retreatChance.max, retreatMs: NPC_STYLE.retreatMs.min, thinkMs: NPC_STYLE.thinkMs.min });
+  assert.ok(run(style, 0, 3000).some((input) => input.move === -1));
+});
+
+test('同じ種・同じ状態の並びなら同じ入力の並びになり、違う種では違う', () => {
+  const gaps = [PUNCH.straight.reach + 20, PUNCH.straight.reach, PUNCH.jab.reach, 0];
+  const play = (seed) => {
     const rng = createRng(seed);
     const brain = createNpcBrain(rollNpcStyle(rng), rng);
-    const self = createFighter({ stats: STATS });
     const inputs = [];
-    for (let i = 0; i < 1000; i++) inputs.push(npcBattleInput(brain, self, opponents[Math.floor(i / 9) % opponents.length], DT));
+    for (let i = 0; i < 1000; i++) {
+      const { self, opponent } = pair(gaps[Math.floor(i / 13) % gaps.length]);
+      inputs.push(npcBattleInput(brain, self, opponent, DT));
+    }
     return inputs;
   };
-  assert.deepEqual(run(11), run(11));
-  const inputs = run(11);
-  assert.ok(inputs.some((input) => input.presses > 0), '押すときがある');
-  assert.ok(inputs.some((input) => input.presses === 0), '押さないティックもある');
+  assert.deepEqual(play(11), play(11));
+  assert.notDeepEqual(play(11), play(12));
+  const inputs = play(11);
+  assert.ok(inputs.some((input) => input.punch !== null));
+  assert.ok(inputs.some((input) => input.punch === null));
 });

@@ -225,35 +225,27 @@ export const NPC_FIGHTER = Object.freeze({
 });
 
 /**
- * NPC の戦い方（連打の波とガードのしやすさ）の幅と固定値。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。値は test/mashOdds.test.js の勝ちやすさの目盛りに合わせてある。変えたら目盛りに入るかを確かめる。
+ * NPC の戦い方（考える間・手の出しやすさ・ストレートの選びやすさ・下がりやすさ・下がる長さ）の幅と固定値。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。
+ * 幅の意味：thinkMs は考える間の基準（ミリ秒。この間隔ごとに手を出すか下がるかを決める）、punchChance は届く距離で考えた1回にパンチを出す確率、straightChance はジャブも届くときにストレートを選ぶ確率、retreatChance は考えた1回に下がり始める確率、retreatMs は下がり続ける長さ（ミリ秒）。thinkJitter は考える間に掛けるばらつきの幅（人ごとに変えない固定値）。
  * 値を変えるときは次の関係を守る。
- *  - guardTired.min > guardCalm.max、guardVsMash.min > guardCalm.max（スタミナが減ったとき・相手が速く連打しているときのほうが、必ずガードしやすい）。
- *  - peakPerSec.min > 0、troughRatio.min > 0（連打の間隔が無限にならない）。
- *  - jitter.max < 1（連打の間隔が正のまま）。
- *  - peakPerSec.max はプレイヤーが連打できる速さ（秒間 8 回ほど）より遅くする（人間側は勝とうと思えば楽に勝てる）。
- * @type {{ peakPerSec: { min: number, max: number }, troughRatio: { min: number, max: number }, periodMs: { min: number, max: number }, jitter: { min: number, max: number }, guardCalm: { min: number, max: number }, guardTired: { min: number, max: number }, guardVsMash: { min: number, max: number }, tiredRatio: { min: number, max: number }, decideMs: number, mashAlertPresses: number }}
+ *  - thinkMs.min × (1 − thinkJitter) > 0（考える間が 0 以下にならない）。
+ *  - punchChance・straightChance・retreatChance の幅は 0 以上 1 以下。
+ *  - thinkMs.min は人の反応より遅めにし、punchChance.max も上げすぎない（プレイヤーが楽に勝てる程度にする。反応を速くしすぎない、手を出しすぎない）。
+ * @type {{ thinkMs: { min: number, max: number }, punchChance: { min: number, max: number }, straightChance: { min: number, max: number }, retreatChance: { min: number, max: number }, retreatMs: { min: number, max: number }, thinkJitter: number }}
  */
 export const NPC_STYLE = Object.freeze({
-  /** 連打の波の高さ（一番速いときの秒間の回数）の幅。 */
-  peakPerSec: Object.freeze({ min: 5.25, max: 7.5 }),
-  /** 一番遅いときの速さの、一番速いときに対する割合の幅。 */
-  troughRatio: Object.freeze({ min: 0.4, max: 0.8 }),
-  /** 連打の波の周期（ミリ秒）の幅。 */
-  periodMs: Object.freeze({ min: 2000, max: 6000 }),
-  /** 連打の間隔に掛けるばらつきの幅（間隔 × (1 + jitter × (2r − 1))）。 */
-  jitter: Object.freeze({ min: 0, max: 0.4 }),
-  /** 落ち着いているときに、決め直し1回でガードを選ぶ確率の幅。 */
-  guardCalm: Object.freeze({ min: 0, max: 0.15 }),
-  /** スタミナが減ったときに、ガードを選ぶ確率の幅。 */
-  guardTired: Object.freeze({ min: 0.3, max: 0.8 }),
-  /** 相手が速く連打しているときに、ガードを選ぶ確率の幅。 */
-  guardVsMash: Object.freeze({ min: 0.2, max: 0.6 }),
-  /** スタミナが「減った」とみなす割合（最大スタミナ × この値を下回ったら）の幅。 */
-  tiredRatio: Object.freeze({ min: 0.2, max: 0.4 }),
-  /** ガードするかを決め直す間隔（ミリ秒。人ごとに変えない固定値）。 */
-  decideMs: 300,
-  /** 相手がこのサイクルでこの回数以上押していたら「速く連打している」とみなす（回。人ごとに変えない固定値）。 */
-  mashAlertPresses: 1,
+  /** 考える間の基準（ミリ秒）の幅。 */
+  thinkMs: Object.freeze({ min: 350, max: 650 }),
+  /** 届く距離で、考えた1回にパンチを出す確率の幅。 */
+  punchChance: Object.freeze({ min: 0.3, max: 0.55 }),
+  /** ジャブも届くときに、ストレートを選ぶ確率の幅。 */
+  straightChance: Object.freeze({ min: 0.2, max: 0.5 }),
+  /** 考えた1回に、後ろへ下がり始める確率の幅。 */
+  retreatChance: Object.freeze({ min: 0.08, max: 0.2 }),
+  /** 下がり続ける長さ（ミリ秒）の幅。 */
+  retreatMs: Object.freeze({ min: 300, max: 700 }),
+  /** 考える間に掛けるばらつきの幅（間隔 × (1 + thinkJitter × (2r − 1))。人ごとに変えない固定値）。 */
+  thinkJitter: 0.3,
 });
 
 /**
