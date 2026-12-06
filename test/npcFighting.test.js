@@ -6,7 +6,9 @@ import { createFighter, setAction, advanceFighter, FIGHTER_ACTIONS } from '../js
 import { createRng } from '../js/rules/rng.js';
 import { ATTACKS, NPC_STYLE } from '../js/tuning.js';
 
+/** テストの1ティックの長さ（ミリ秒）。 */
 const DT = 10;
+/** テストで使う、能力値の組。 */
 const STATS = { maxHp: 100, power: 1, maxStamina: 100 };
 
 /**
@@ -207,7 +209,7 @@ test('癖を選ぶときにスタミナが足りない攻撃は何も押さな�
   assert.equal(brain.habit.keys, 'rest');
 });
 
-test('癖は重みに応じて押し方を選び、ガードも押す', () => {
+test('guard の重みだけなら、癖でガードを押し続ける', () => {
   const style = quietStyle({ weights: { z: 0, x: 0, c: 0, guard: 1, rest: 0 }, thinkMs: 100 });
   const brain = createNpcBrain(style, createRng(9));
   const self = createFighter({ stats: STATS });

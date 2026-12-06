@@ -15,6 +15,7 @@ import {
 import { playerStats } from '../js/rules/fighterStats.js';
 import { ATTACKS, BATTLE } from '../js/tuning.js';
 
+/** テストの1ティックの長さ（ミリ秒）。 */
 const DT = 1000 / 60;
 
 /**
