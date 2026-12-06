@@ -1,4 +1,4 @@
-/** 責務: コインのやり取り（js/rules/coinExchange.js）の、見せる相手の選び方・見せる・受ける条件・答える・コインの受け渡し・NPC が見せてくる判断と1ティックの進行を確かめる。 */
+/** 責務: コインのやり取り（js/rules/coinExchange.js）の、見せる相手の選び方・見せる・受ける条件・答える・コインの受け渡し・NPC が見せてくる判断と1ティックの進行・やり取りの取り消し・目覚めの1枚を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COIN } from '../js/tuning.js';
@@ -17,6 +17,9 @@ import {
   markOf,
   beginFight,
   endFight,
+  cancelOffersOf,
+  giveWakeCoin,
+  startApproach,
   considerChallenge,
   stepExchange,
 } from '../js/rules/coinExchange.js';
@@ -168,6 +171,41 @@ test('endFight: 勝った側が1枚増え負けた側が1枚減り、引き分�
     assert.equal(me.coins, COIN.startCoins + gain);
     assert.equal(npc.coins, COIN.startCoins - gain);
   }
+});
+
+test('cancelOffersOf: その人が from・to のオファー（approach・asking）が無くなり、ほかのオファーは残り、コインも cooldowns も変わらない', () => {
+  const ex = createCoinExchange();
+  const a = fighter(0, 100, 100);
+  const b = fighter(1, 110, 100);
+  const c = fighter(2, 300, 300);
+  const d = fighter(3, 310, 300);
+  const e = fighter(4, 500, 500);
+  startApproach(ex, a, b, { autoAnswer: true });
+  const other = showCoin(ex, [c, d], c, { autoAnswer: true });
+  assert.equal(other.phase, OFFER_PHASES.asking);
+  startApproach(ex, e, a, { autoAnswer: true });
+  startApproach(ex, d, e, { autoAnswer: true });
+  assert.equal(ex.offers.length, 4);
+  const coinsBefore = [a, b, c, d, e].map((p) => p.coins);
+  cancelOffersOf(ex, a);
+  assert.equal(ex.offers.length, 2);
+  assert.ok(ex.offers.every((o) => o.from !== a && o.to !== a));
+  cancelOffersOf(ex, c);
+  assert.equal(ex.offers.length, 1);
+  assert.equal(ex.offers[0].from, d);
+  assert.deepEqual([a, b, c, d, e].map((p) => p.coins), coinsBefore);
+  assert.equal(ex.cooldowns.length, 0);
+});
+
+test('giveWakeCoin: 0枚の人は COIN.wakeCoins 枚になり、1枚以上の人は変わらない', () => {
+  const poor = fighter(0, 0, 0);
+  poor.coins = 0;
+  giveWakeCoin(poor);
+  assert.equal(poor.coins, COIN.wakeCoins);
+  const rich = fighter(1, 0, 0);
+  rich.coins = 3;
+  giveWakeCoin(rich);
+  assert.equal(rich.coins, 3);
 });
 
 /**

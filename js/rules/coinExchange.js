@@ -1,6 +1,6 @@
 /**
- * 責務: コインのやり取り（見せる人と見せられる人）の状態と1ティック分の進行、見せる相手の選び方、ファイトを受ける条件、NPC が見せてくる判断、コインの受け渡し。
- * 所持コインを増減させるのは settleCoins だけ、受ける条件は canAcceptFight だけ、コインを出せるかは hasCoin だけで判定する（ほかで数え直さない）。
+ * 責務: コインのやり取り（見せる人と見せられる人）の状態と1ティック分の進行、見せる相手の選び方、ファイトを受ける条件、NPC が見せてくる判断、コインの受け渡し、目覚めの1枚、やり取りの取り消し。
+ * 所持コインを増減させるのは settleCoins（受け渡し）と giveWakeCoin（目覚めの1枚）だけ、受ける条件は canAcceptFight だけ、コインを出せるかは hasCoin だけで判定する（ほかで数え直さない）。
  */
 import { COIN } from '../tuning.js';
 import { faceToward } from './people.js';
@@ -247,7 +247,7 @@ export function markOf(ex, person) {
 
 /**
  * コインの受け渡し。二人が1枚ずつ出したものを勝った側がもらう（勝った側 +1、負けた側 −1）。
- * 所持コインを増減させるのはここだけ。呼ぶのは endFight だけ（引き分けは呼ばない）。
+ * 受け渡しで所持コインを増減させるのはここだけ（ほかは giveWakeCoin だけ）。呼ぶのは endFight だけ（引き分けは呼ばない）。
  * @param {Fighter} winner 勝った人
  * @param {Fighter} loser 負けた人
  * @returns {void}
@@ -255,6 +255,28 @@ export function markOf(ex, person) {
 export function settleCoins(winner, loser) {
   winner.coins += 1;
   loser.coins -= 1;
+}
+
+/**
+ * 目覚めの1枚。所持コインが0枚なら COIN.wakeCoins 枚もらう（1枚以上なら何もしない）。
+ * 呼ぶのは js/rules/living.js の戻る処理（モーテルで目覚めたとき）だけ。
+ * @param {{coins: number}} person 目覚めた人
+ * @returns {void}
+ */
+export function giveWakeCoin(person) {
+  if (person.coins === 0) person.coins += COIN.wakeCoins;
+}
+
+/**
+ * いなくなる人のやり取りを取り消す。from か to が person のオファーを、段階によらず（approach・asking・accepted・fighting を含め）すべて取り除く。
+ * コインは動かさず、しばらく見せない時間も付けない。呼ぶのは js/rules/living.js（いなくなるとき）だけ。
+ * 戦闘中の人に対して呼んではならない（戦闘中の人を取り除かない呼び順は、呼ぶ側が守る）。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} person いなくなる人
+ * @returns {void}
+ */
+export function cancelOffersOf(ex, person) {
+  ex.offers = ex.offers.filter((o) => o.from !== person && o.to !== person);
 }
 
 /**
