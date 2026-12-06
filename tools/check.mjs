@@ -39,8 +39,9 @@
  *  - 調整用の数値の直書き（js/tuning.js の外の数値）: 0・1・半分にする / 2・配列の添字のような調整でない数値と、調整用の数値をコードから見分けられないため。監査で見る。
  *  - 街の通れる所の判定（マス1つ＝js/rules/townMap.js の isSolidTile、人の足元＝js/rules/walkable.js）の持ち主の外での判定: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 当たる瞬間の解決とダメージの計算（js/rules/battleHit.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
+ *  - 戦闘の舞台と立ち位置（舞台の端・体と体の間・歩きの止め方。js/rules/battleStage.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 所持コインの増減（settleCoins・giveWakeCoin）とファイトを受ける条件の判定（canAcceptFight）（js/rules/coinExchange.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
- *  - 時刻と時間帯の判定（js/rules/clock.js）と、HP・スタミナの街での回復といない状態（js/rules/living.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
+ *  - 時刻と時間帯の判定（js/rules/clock.js）と、HP の街での回復といない状態（js/rules/living.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 順位と勝ち数・負け数（js/rules/ranking.js の recordFight）とファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 乱数: Math['random'] のような括弧の書き方・Math の別名を経由した呼び出し・crypto 以外の名前を経由した getRandomValues。
  *  - キーコード: FORBIDDEN_LITERALS の形に入れていないキーコード（記号のキー Comma・Slash や Home・Delete など、別の意味の語と見分けにくいもの）、KeyboardEvent.key の形の値（'a'・' ' など、1文字の文字列と見分けられない）、組み立てた文字列・${} を含むテンプレート。別の意味でたまたま同じ文字列（例: 表示の文字 'Enter'）を書いた場合は違反になる。
