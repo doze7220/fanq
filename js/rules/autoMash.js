@@ -1,6 +1,7 @@
 /**
  * 責務: オート連打（押しっぱなしを決まった速さの連打とみなす）の状態と、経過時間からそのティックに押した回数を求める。
  * 押した瞬間は押し始めから 1000 / perSec ミリ秒ごとにあり、押し始めのティックに1回目が入る。
+ * 複数のキーの同時の押しっぱなしは、一番速いキー1つの速さで数える。
  */
 
 /**
@@ -54,4 +55,31 @@ export function stepAutoMash(mash, held, perSec, dt) {
   const after = before + dt;
   mash.heldMs = after;
   return pulsesBefore(after, perSec) - pulsesBefore(before, perSec);
+}
+
+/**
+ * 複数のキーのオート連打を1ティック進め、そのティックに押した回数を返す。
+ * `mashes` の鍵すべてを毎ティック stepAutoMash で進める（押していないキーは数え直し、押しているキーは経過を数え続ける）。
+ * 戻り値は、押しているキーのうち perSec が一番大きいもの1つの回数で、ほかのキーの回数は捨てる
+ * （同じ速さが並んだら `mashes` の鍵の順で先のもの）。押しているキーが無ければ 0。
+ * 一番速いキーを離して遅いキーが残ったときは、その遅いキー自身の押し始めからの数え方に移る
+ * （切り替わりの瞬間に1回ずれることはありうる）。
+ * @param {Object<string, AutoMash>} mashes 鍵ごとのオート連打の状態（書き換える）
+ * @param {Object<string, boolean>} held 鍵ごとにいま押しているか（`mashes` の鍵だけ見る。余分な鍵は無視）
+ * @param {Object<string, number>} perSec 鍵ごとの秒間の回数（0 より大きい）
+ * @param {number} dt このティックの経過時間（ミリ秒）
+ * @returns {number} このティックに押した回数（0 以上の整数）
+ */
+export function stepAutoMashKeys(mashes, held, perSec, dt) {
+  let best = 0;
+  let bestRate = -Infinity;
+  for (const key of Object.keys(mashes)) {
+    const isHeld = Boolean(held[key]);
+    const count = stepAutoMash(mashes[key], isHeld, perSec[key], dt);
+    if (isHeld && perSec[key] > bestRate) {
+      bestRate = perSec[key];
+      best = count;
+    }
+  }
+  return best;
 }
