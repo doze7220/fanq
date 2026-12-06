@@ -1,6 +1,6 @@
 /**
  * 責務: 両者を NPC の戦い方が操作する戦闘（描画なし）の状態の作成と、決まった刻みでの進行（街の時間に合わせて少しずつ・決着まで早回し）。
- * 試合の進行は battle.js、押しているキーは npcFighting.js に頼み、ここでは刻みのくり返しと回数の上限だけを持つ。
+ * 試合の進行は battle.js、そのティックの入力は npcFighting.js に頼み、ここでは刻みのくり返しと回数の上限だけを持つ。
  */
 import { BATTLE } from '../tuning.js';
 import { createBattle, stepBattle, battleOutcome } from './battle.js';
@@ -40,7 +40,7 @@ export function createAutoBattle({ fighters, seed, stepMs = BATTLE.simStepMs, ti
 
 /**
  * 1刻み（stepMs）だけ進める。二人の npcBattleInput（0 → 1）を stepBattle に渡す。このファイルの中だけで使う。
- * プレイヤーの操作と同じ BattleInput の形を渡すので、シーンの戦闘と同じルールが動く。
+ * プレイヤーの操作と同じ BattleInput の形（そのティックに押した Z の回数 presses とガードを押しているか guard）を渡すので、シーンの戦闘と同じルールが動く。
  * @param {AutoBattle} auto 戦闘（書き換わる）
  * @returns {boolean} この刻みで決着したら true
  */

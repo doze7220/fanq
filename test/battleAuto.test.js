@@ -60,11 +60,14 @@ test('同じ種なら同じ結果になる', () => {
 test('fighters に渡した HP・スタミナで始まる（最大から始まっていない）', () => {
   const stepMs = BATTLE.simStepMs;
   const style = {
-    weights: { z: 0, x: 0, c: 0, guard: 0, rest: 1 },
-    react: { guardVsWindup: 0, zVsGuard: 0, counterVsZ: 0 },
-    heavyCounterRatio: 0,
-    reactDelayMs: 100,
-    thinkMs: 500,
+    peakPerSec: 0.001,
+    troughRatio: 1,
+    periodMs: 1000,
+    jitter: 0,
+    guardCalm: 0,
+    guardTired: 0,
+    guardVsMash: 0,
+    tiredRatio: 0,
   };
   const stats = { maxHp: 100, power: 1, maxStamina: 100 };
   const starts = [

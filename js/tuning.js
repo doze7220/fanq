@@ -207,40 +207,35 @@ export const NPC_FIGHTER = Object.freeze({
 });
 
 /**
- * NPC の戦い方（癖と反応のしやすさ）の幅。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（すべて min 以上 max 未満）。
- * @type {{ weights: { z: { min: number, max: number }, x: { min: number, max: number }, c: { min: number, max: number }, guard: { min: number, max: number }, rest: { min: number, max: number } }, react: { guardVsWindup: { min: number, max: number }, zVsGuard: { min: number, max: number }, counterVsZ: { min: number, max: number } }, heavyCounterRatio: { min: number, max: number }, reactDelayMs: { min: number, max: number }, thinkMs: { min: number, max: number }, reactHoldMs: number }}
+ * NPC の戦い方（連打の波とガードのしやすさ）の幅と固定値。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。値は初期値で、次のサブフェイズで調整する。
+ * 値を変えるときは次の関係を守る。
+ *  - guardTired.min > guardCalm.max、guardVsMash.min > guardCalm.max（スタミナが減ったとき・相手が速く連打しているときのほうが、必ずガードしやすい）。
+ *  - peakPerSec.min > 0、troughRatio.min > 0（連打の間隔が無限にならない）。
+ *  - jitter.max < 1（連打の間隔が正のまま）。
+ *  - peakPerSec.max はプレイヤーが連打できる速さ（秒間 8 回ほど）より遅くする（人間側は勝とうと思えば楽に勝てる）。
+ * @type {{ peakPerSec: { min: number, max: number }, troughRatio: { min: number, max: number }, periodMs: { min: number, max: number }, jitter: { min: number, max: number }, guardCalm: { min: number, max: number }, guardTired: { min: number, max: number }, guardVsMash: { min: number, max: number }, tiredRatio: { min: number, max: number }, decideMs: number, mashAlertPresses: number }}
  */
 export const NPC_STYLE = Object.freeze({
-  /** 癖の重み（何を押しやすいか）の幅。鍵は攻撃の名前（z・x・c）と guard・rest（何も押さない）。 */
-  weights: Object.freeze({
-    /** Z の押しやすさ。 */
-    z: Object.freeze({ min: 0.2, max: 1 }),
-    /** X の押しやすさ。 */
-    x: Object.freeze({ min: 0.2, max: 1 }),
-    /** C の押しやすさ。 */
-    c: Object.freeze({ min: 0.05, max: 0.6 }),
-    /** ガードの押しやすさ。 */
-    guard: Object.freeze({ min: 0.1, max: 0.8 }),
-    /** 何も押さない（スタミナを回復させる）押しやすさ。 */
-    rest: Object.freeze({ min: 0.2, max: 0.8 }),
-  }),
-  /** 相手の手を見たときに反応する確率の幅。 */
-  react: Object.freeze({
-    /** 相手の C の振りかぶりを見てガードする確率。 */
-    guardVsWindup: Object.freeze({ min: 0.1, max: 0.9 }),
-    /** 相手のガードを見て Z を出す確率。 */
-    zVsGuard: Object.freeze({ min: 0.1, max: 0.9 }),
-    /** 相手の Z を見て X か C で反撃する確率。 */
-    counterVsZ: Object.freeze({ min: 0.1, max: 0.9 }),
-  }),
-  /** Z への反撃を C にする割合の幅（残りは X）。 */
-  heavyCounterRatio: Object.freeze({ min: 0, max: 0.6 }),
-  /** 相手の手を見てから反応を出すまでの遅れ（ミリ秒）の幅。 */
-  reactDelayMs: Object.freeze({ min: 120, max: 400 }),
-  /** 癖で選んだ1つの押し方を続ける時間（ミリ秒）の幅。 */
-  thinkMs: Object.freeze({ min: 250, max: 700 }),
-  /** 反応で Z・X を押し続ける時間（ミリ秒。人ごとに変えない固定値）。 */
-  reactHoldMs: 120,
+  /** 連打の波の高さ（一番速いときの秒間の回数）の幅。 */
+  peakPerSec: Object.freeze({ min: 3, max: 7.5 }),
+  /** 一番遅いときの速さの、一番速いときに対する割合の幅。 */
+  troughRatio: Object.freeze({ min: 0.15, max: 0.5 }),
+  /** 連打の波の周期（ミリ秒）の幅。 */
+  periodMs: Object.freeze({ min: 2000, max: 6000 }),
+  /** 連打の間隔に掛けるばらつきの幅（間隔 × (1 + jitter × (2r − 1))）。 */
+  jitter: Object.freeze({ min: 0, max: 0.4 }),
+  /** 落ち着いているときに、決め直し1回でガードを選ぶ確率の幅。 */
+  guardCalm: Object.freeze({ min: 0, max: 0.15 }),
+  /** スタミナが減ったときに、ガードを選ぶ確率の幅。 */
+  guardTired: Object.freeze({ min: 0.3, max: 0.8 }),
+  /** 相手が速く連打しているときに、ガードを選ぶ確率の幅。 */
+  guardVsMash: Object.freeze({ min: 0.2, max: 0.6 }),
+  /** スタミナが「減った」とみなす割合（最大スタミナ × この値を下回ったら）の幅。 */
+  tiredRatio: Object.freeze({ min: 0.2, max: 0.4 }),
+  /** ガードするかを決め直す間隔（ミリ秒。人ごとに変えない固定値）。 */
+  decideMs: 300,
+  /** 相手がこのサイクルでこの回数以上押していたら「速く連打している」とみなす（回。人ごとに変えない固定値）。 */
+  mashAlertPresses: 1,
 });
 
 /**
