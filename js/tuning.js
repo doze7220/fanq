@@ -123,13 +123,15 @@ export const GALLERY = Object.freeze({
 
 /**
  * 戦闘全体の数値。
- * @type {{ timeLimitMs: number, staminaRegenPerSec: number, windedMs: number, windedRecoverRatio: number, flinchMs: readonly number[], minDamage: number, simStepMs: number }}
+ * @type {{ timeLimitMs: number, staminaRegenPerSec: number, guardRegenRatio: number, windedMs: number, windedRecoverRatio: number, flinchMs: readonly number[], minDamage: number, simStepMs: number }}
  */
 export const BATTLE = Object.freeze({
   /** 1試合の制限時間（ミリ秒）。 */
   timeLimitMs: 60000,
   /** 何も押していない待機中のスタミナの回復（1秒あたり）。 */
   staminaRegenPerSec: 25,
+  /** ガード中のスタミナの回復の割合（staminaRegenPerSec に掛ける。1/4）。 */
+  guardRegenRatio: 0.25,
   /** 息切れの長さ（ミリ秒）。 */
   windedMs: 1800,
   /** 息切れが終わったときに戻すスタミナの割合（最大スタミナ × この値）。 */
@@ -140,6 +142,49 @@ export const BATTLE = Object.freeze({
   minDamage: 1,
   /** 描画なしの早回しの1刻み（ミリ秒）。 */
   simStepMs: 10,
+});
+
+/**
+ * 連打バトルのパンチ（攻撃は1種類）の数値。値は初期値で、次のサブフェイズで調整する。
+ * 値を変えるときは次の関係を守る。
+ *  - 0 < fastestMs < slowestMs（速く連打するほど早く当たるが、fastestMs より早くはならず、遅くとも slowestMs で当たる）。
+ *  - pressGain > 0（連打すると振りかぶりが進む）。
+ *  - pressCost > 0（速く連打するほど、同じダメージに使うスタミナが多くなる）。
+ *  - BATTLE.flinchMs < recoveryMs + fastestMs（のけぞりが明けてから、相手の次のパンチが当たる前にガードが間に合う。初期値で 300 < 150 + 250）。
+ * @type {{ slowestMs: number, fastestMs: number, pressGain: number, recoveryMs: number, damage: number, baseCost: number, pressCost: number }}
+ */
+export const PUNCH = Object.freeze({
+  /** 押し始めの1回だけのときの振りかぶりの長さ（ミリ秒。一番遅いパンチ）。 */
+  slowestMs: 1000,
+  /** 振りかぶりの長さの下限（ミリ秒。一番速いパンチ）。 */
+  fastestMs: 250,
+  /** 振りかぶりの間に1回押すごとに進む割合（振りかぶり全体を 1 とする）。 */
+  pressGain: 0.4,
+  /** 当たる瞬間の後の戻りの長さ（ミリ秒）。 */
+  recoveryMs: 150,
+  /** HPダメージ（攻撃力を掛ける前）。速さによらず同じ。 */
+  damage: 5,
+  /** 1発の最低限のスタミナ（振りかぶりの始まりに払う）。 */
+  baseCost: 3,
+  /** 振りかぶりの間に1回押すごとのスタミナ。 */
+  pressCost: 2,
+});
+
+/**
+ * 開発モード（?debug）のオート連打の数値。キーを押しっぱなしにすると決まった速さで連打したことになる。開発モードのときだけ使う。
+ * perSec の鍵は js/keymap.js の BATTLE_KEYS の z・x・c と同じ。
+ * @type {{ perSec: { z: number, x: number, c: number } }}
+ */
+export const DEV_MASH = Object.freeze({
+  /** キーごとのオート連打の秒間の回数。z が一番速く、x、c の順に遅い。 */
+  perSec: Object.freeze({
+    /** Z の秒間の回数。 */
+    z: 8,
+    /** X の秒間の回数。 */
+    x: 5,
+    /** C の秒間の回数。 */
+    c: 3,
+  }),
 });
 
 /**
