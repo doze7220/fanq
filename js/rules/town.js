@@ -1,7 +1,7 @@
 /**
  * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・結果の受け取り。
  * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js、
- * ランキングは ranking.js、NPC の名前は npcNames.js、ファイトの決着の受け取りは fightSettlement.js に任せる。
+ * ランキングは ranking.js、NPC の名前は npcNames.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js に任せる。
  */
 import { COIN, NPC, PERSON } from '../tuning.js';
 import { createRng, nextSeed } from './rng.js';
@@ -29,8 +29,10 @@ import {
   answerOffer,
   beginFight,
   considerChallenge,
+  considerChallengesAmong,
   stepExchange,
 } from './coinExchange.js';
+import { stepStreetFights, startStreetFights } from './streetFight.js';
 import { rollNpcNames } from './npcNames.js';
 import { createRanking } from './ranking.js';
 import { settleFight } from './fightSettlement.js';
@@ -69,6 +71,7 @@ import { settleFight } from './fightSettlement.js';
  * @property {import('./coinExchange.js').CoinExchange} exchange コインのやり取りの状態
  * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown だけ）
  * @property {import('./ranking.js').Ranking} ranking ランキング（変えるのは ranking.js の recordFight だけ。呼ぶのは settleFight だけ）
+ * @property {import('./streetFight.js').StreetFight[]} streetFights 進行中の画面の中の NPC 同士のファイト（進めるのは streetFight.js だけ）
  */
 
 /**
@@ -126,26 +129,37 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
     exchange: createCoinExchange(),
     clock: createClock(),
     ranking,
+    streetFights: [],
   };
 }
 
 /**
- * 街を1ティック進める。順番は変えない（1 → 7）。
+ * 街を1ティック進める。順番は変えない（1 → 10）。
  * 1 advanceClock（時刻を進めるのはここだけ）。
  * 2 returnDuePeople で戻る時刻になった人を戻し、戻った NPC に resetRoutine。
  * 3 全員（いない人も）に regenStamina。
  * 4 プレイヤーを歩かせる（いなければ歩かせない。やり取りの途中でも歩ける）。
  * 5 NPC ごとに：いない人は飛ばす／近づいている途中は forgetPath だけ（歩きは 6 の近づき）／やり取りの途中は holdRoutine／それ以外は stepRoutine。
  * 6 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。
- * 7 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
+ * 7 stepStreetFights（進行中の画面の中の NPC 同士のファイトを進め、決着したら受け取りに渡す。プレイヤーがいなくても回す）。
+ * 8 startStreetFights（受けた NPC 同士のオファーからファイトを始める。画面の外はここで決着。プレイヤーがいなくても回す）。
+ * 9 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
+ * 10 いない人とプレイヤーを除いた NPC で considerChallengesAmong（NPC 同士の見せ合い。プレイヤーがいなくても回す）。
+ * プレイヤーがいない条件をかけるのは、プレイヤーに関わる 4 と 9 だけ（7・8・10 は早回しの間も回る）。
  * 順番の理由：時刻を先に進めて、戻る時刻ちょうどのティックで戻す（早回しの最後の刻みが戻る時刻ちょうどに着く）。戻った人もそのティックからふだんどおり動く。
- * 近づく NPC を 5 と 6 で2回歩かせない。7 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
+ * 近づく NPC を 5 と 6 で2回歩かせない。7 を 8 の前にして、そのティックに始まったファイトは次のティックから進める（近づきと同じ）。
+ * 8 を 6 の後にして、そのティックに受けたオファーをすぐ始める（accepted のまま残さない）。
+ * 9 を 10 の前にして、プレイヤーに見せてくる判断を NPC 同士の判断より先に回す（9 で近づき始めた NPC はやり取りの途中になり、10 の候補から外れる）。
+ * 10 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
+ * 乱数：8 の種と 10 の判断が街の乱数を引く。プレイヤーのいる accepted のオファーは 8 では扱わない（シーンが beginPlayerFight で取り出す）。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ x: number, y: number }} input 歩く向き（各 -1・0・1。keymap.js の moveInput の結果）
  * @param {number} dt 経過時間（ミリ秒）
+ * @param {import('./streetFight.js').ViewRect|null} [view] 画面に映る範囲（街のドット。左上と大きさ）。二人とも映っている NPC 同士のファイトだけが進行中になる。
+ *   null（省略時）は画面が無いもの（早回し・テスト）で、始まる NPC 同士のファイトはすべてその場で決着する
  * @returns {void}
  */
-export function stepTown(town, input, dt) {
+export function stepTown(town, input, dt, view = null) {
   const ex = town.exchange;
   advanceClock(town.clock, dt);
   for (const person of returnDuePeople(town)) {
@@ -166,11 +180,16 @@ export function stepTown(town, input, dt) {
     }
   }
   stepExchange(ex, town.map, dt);
-  if (isAway(town.player)) return;
-  for (const person of town.people) {
-    if (person === town.player || isAway(person)) continue;
-    considerChallenge(ex, person, town.player, town.rng, dt, { autoAnswer: false });
+  stepStreetFights(town, dt);
+  startStreetFights(town, view);
+  if (!isAway(town.player)) {
+    for (const person of town.people) {
+      if (person === town.player || isAway(person)) continue;
+      considerChallenge(ex, person, town.player, town.rng, dt, { autoAnswer: false });
+    }
   }
+  const npcs = town.people.filter((p) => p !== town.player && !isAway(p));
+  considerChallengesAmong(ex, npcs, town.rng, dt, { perSec: COIN.npcChallengePerSec });
 }
 
 /**

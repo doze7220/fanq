@@ -8,7 +8,7 @@ import { CLOCK, COIN, LIVING } from '../js/tuning.js';
 import { TOWN_MAP } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
 import { PERIODS, HOUR_MS, hoursToMs } from '../js/rules/clock.js';
-import { AWAY_REASONS, isAway, msUntilReturn } from '../js/rules/living.js';
+import { AWAY_REASONS, isAway, knockOut, msUntilReturn } from '../js/rules/living.js';
 import {
   createTown,
   stepTown,
@@ -182,4 +182,25 @@ test('暗転: HP が0になると、早回しでちょうど24時間後にモー
   assert.equal(town.player.x, TOWN_MAP.entrances.motel.x);
   assert.equal(town.player.y, TOWN_MAP.entrances.motel.y);
   assert.equal(town.player.coins, COIN.wakeCoins);
+});
+
+/**
+ * プレイヤーを knockOut した街を fastForwardWhileAway だけで（暗転の24時間）早回しして、NPC 同士のファイトの結果（順位・勝ち数と負け数）を返す。
+ * @param {number} seed 乱数の種
+ * @returns {{ order: number[], records: object, initialOrder: number[] }} 早回し後（プレイヤーが戻る時刻）の順位・勝ち数と負け数・最初の順位
+ */
+function runAwayDay(seed) {
+  const town = createTown({ seed });
+  const initialOrder = town.ranking.order.slice();
+  knockOut(town, town.player);
+  fastForwardWhileAway(town);
+  return { order: town.ranking.order.slice(), records: JSON.parse(JSON.stringify(town.ranking.records)), initialOrder };
+}
+
+test('早回し: プレイヤーが暗転でいない24時間の間にも NPC 同士のファイトが起きて、勝ち数・負け数が付き順位が動く。同じ種なら同じ結果', () => {
+  const a = runAwayDay(8);
+  const total = Object.values(a.records).reduce((sum, r) => sum + r.wins, 0);
+  assert.ok(total > 0, 'NPC 同士のファイトが起きていない');
+  assert.notDeepEqual(a.order, a.initialOrder);
+  assert.deepEqual(runAwayDay(8), a);
 });

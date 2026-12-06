@@ -26,6 +26,7 @@ function stepLimitFor(ms) {
  * 1回ごとに leftOf() で残り時間を求め、null ならやめる。そうでなければ stepTown(town, STILL, min(刻み, max(残り, 0))) を1回呼ぶ。
  * 最後の刻みは残り時間まで短くなるので、時刻はちょうどの時刻に着く。残りが 0 以下でも1回は stepTown が走る（戻る処理のため）。
  * 回数が maxSteps に達したらやめる（止まらない不具合の守り）。
+ * stepTown には view を渡さない（画面が無いものとして呼ぶ）ので、始まる NPC 同士のファイトはすべてその場で決着し、進行中の画面の中のファイトは続きが進む。
  * @param {import('./town.js').Town} town 街の状態（書き換える）
  * @param {function(): (number|null)} leftOf 呼ぶたびに今の残り時間（ミリ秒）を返す。くり返しをやめるときは null を返す
  * @param {number} maxSteps stepTown を呼ぶ回数の上限
