@@ -333,11 +333,13 @@ export const BATTLE_VIEW = Object.freeze({
 
 /**
  * コインのやり取りの調整用の数値。値は初期値で、遊びながら変える。
- * @type {{ startCoins: number, showRangeDots: number, showRangeYDots: number, decideMs: number, refuseShowMs: number, acceptHpRatio: number, acceptStaminaRatio: number, noticeDots: number, challengePerSec: number, approachGapDots: number, approachStopDots: number, approachMaxMs: number, answerMs: number, refuseCooldownMs: number, rematchCooldownMs: number }}
+ * @type {{ startCoins: number, wakeCoins: number, showRangeDots: number, showRangeYDots: number, decideMs: number, refuseShowMs: number, acceptHpRatio: number, acceptStaminaRatio: number, noticeDots: number, challengePerSec: number, approachGapDots: number, approachStopDots: number, approachMaxMs: number, answerMs: number, refuseCooldownMs: number, rematchCooldownMs: number }}
  */
 export const COIN = Object.freeze({
   /** 開始時の所持コイン（枚。プレイヤーも NPC も）。 */
   startCoins: 10,
+  /** 所持コインが0枚の人がモーテルで目覚めたときにもらう枚数（枚）。 */
+  wakeCoins: 1,
   /** コインを見せられる横の距離（ドット）。 */
   showRangeDots: 48,
   /** コインを見せられる上下のずれ（ドット）。 */
@@ -392,7 +394,7 @@ export const COIN_VIEW = Object.freeze({
 
 /**
  * 街の画面の表示（プレイヤーの HP・スタミナ・所持コインと案内）の数値。
- * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number, hintPad: number }}
+ * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number, hintPad: number, clockTextSize: number, clockMinuteStep: number }}
  */
 export const TOWN_HUD = Object.freeze({
   /** 画面の左上の余白（論理座標のピクセル）。 */
@@ -417,4 +419,108 @@ export const TOWN_HUD = Object.freeze({
   hintBottom: 40,
   /** 案内の下地の帯の、文字の周りに足す余白（論理座標のピクセル）。 */
   hintPad: 8,
+  /** 時刻の文字の大きさ（論理座標のピクセル）。 */
+  clockTextSize: 24,
+  /** 時刻の表示で分を丸める刻み（分。10 なら 7:30、7:40 のように10分ごと）。 */
+  clockMinuteStep: 10,
+});
+
+/**
+ * ゲーム内の時刻の数値。値は初期値で、遊びながら変える。
+ * periodStartHours の鍵は js/rules/clock.js の PERIODS の値と同じ（DAY_TINT の鍵も同じ）。
+ * fastForwardStepMs を変えるときは、早回しで NPC が行き先を通り過ぎないよう
+ * NPC.walkSpeed × fastForwardStepMs / 1000 ≤ 2 × NPC.arriveDots を守る（初期値では 40 × 100 / 1000 = 4 ≤ 2 × 2 = 4）。
+ * @type {{ dayMs: number, startHour: number, periodStartHours: { morning: number, noon: number, evening: number, night: number }, fastForwardStepMs: number }}
+ */
+export const CLOCK = Object.freeze({
+  /** 一日（24時間）の長さ。実時間のミリ秒。 */
+  dayMs: 600000,
+  /** 起動したときの時（0〜23）。 */
+  startHour: 7,
+  /** 各時間帯の始まりの時（0〜23）。鍵は js/rules/clock.js の PERIODS の値と同じ。 */
+  periodStartHours: Object.freeze({
+    /** 朝の始まりの時。 */
+    morning: 6,
+    /** 昼の始まりの時。 */
+    noon: 11,
+    /** 夕の始まりの時。 */
+    evening: 17,
+    /** 夜の始まりの時（翌日の朝の始まりまで）。 */
+    night: 20,
+  }),
+  /** 描画なしの早回しの1刻み（ミリ秒）。NPC が1刻みで歩く距離が到着の判定（2 × arriveDots）を飛び越えない長さにする。 */
+  fastForwardStepMs: 100,
+});
+
+/**
+ * 暮らし（回復・食べる・寝る・暗転・いない状態）の調整用の数値。値は初期値で、遊びながら変える。
+ * 割合は最大HP・最大スタミナに対する割合、hours はゲーム内の時間（時間）。
+ * @type {{ staminaFullMs: number, eatHealRatio: number, eatHours: number, sleepHealRatio: number, knockoutHours: number, wakeHpRatio: number, entranceDots: number, npcHungryHpRatio: number, errandMaxMs: number }}
+ */
+export const LIVING = Object.freeze({
+  /** スタミナが0から全快するまでの実時間（ミリ秒）。 */
+  staminaFullMs: 60000,
+  /** 食べて回復するHPの、最大HPに対する割合。 */
+  eatHealRatio: 0.1,
+  /** 食べるのにかかるゲーム内の時間（時間）。 */
+  eatHours: 1,
+  /** 寝て回復するHPの、最大HPに対する割合。 */
+  sleepHealRatio: 0.5,
+  /** 戦闘で倒れたあと、いない状態で過ごすゲーム内の時間（時間）。 */
+  knockoutHours: 24,
+  /** 暗転から目覚めたときのHPの、最大HPに対する割合。 */
+  wakeHpRatio: 0.5,
+  /** 入口に立っていると見なす距離（ドット）。 */
+  entranceDots: 12,
+  /** NPC が食べに行くHPの割合。最大HPに対してこれより低ければ食べに行く。 */
+  npcHungryHpRatio: 0.8,
+  /** NPC が入口に着けないとき、その場でいなくなるまでの時間（ミリ秒）。 */
+  errandMaxMs: 90000,
+});
+
+/**
+ * 時間帯ごとの街の色合い（画面に重ねる色と濃さ）。鍵は js/rules/clock.js の PERIODS の値と同じ。
+ * 初期値で、遊びながら変える。
+ * @type {{ morning: { color: string, alpha: number }, noon: { color: string, alpha: number }, evening: { color: string, alpha: number }, night: { color: string, alpha: number } }}
+ */
+export const DAY_TINT = Object.freeze({
+  /** 朝。明るい色。 */
+  morning: Object.freeze({
+    /** 重ねる色。 */
+    color: '#ffe9b0',
+    /** 濃さ（0〜1）。 */
+    alpha: 0.12,
+  }),
+  /** 昼。そのまま。 */
+  noon: Object.freeze({
+    /** 重ねる色。 */
+    color: '#ffffff',
+    /** 濃さ（0〜1）。0 は重ねない。 */
+    alpha: 0,
+  }),
+  /** 夕。橙。 */
+  evening: Object.freeze({
+    /** 重ねる色。 */
+    color: '#ff7a20',
+    /** 濃さ（0〜1）。 */
+    alpha: 0.25,
+  }),
+  /** 夜。暗い。 */
+  night: Object.freeze({
+    /** 重ねる色。 */
+    color: '#0b1a4a',
+    /** 濃さ（0〜1）。 */
+    alpha: 0.5,
+  }),
+});
+
+/**
+ * プレイヤーがいない間（倒れたあとなど）の暗転の数値。
+ * @type {{ holdMs: number, textSize: number }}
+ */
+export const AWAY_VIEW = Object.freeze({
+  /** 真っ暗の間に一言を見せる時間（ミリ秒）。 */
+  holdMs: 1500,
+  /** その一言の文字の大きさ（論理座標のピクセル）。 */
+  textSize: 32,
 });

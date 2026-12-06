@@ -86,3 +86,14 @@ export const COIN_KEYS = Object.freeze({
   /** コインを断るキー（V）。 */
   refuse: BATTLE_KEYS.guard,
 });
+
+/**
+ * 街で食べる・寝るのキー（Z）。入口で食べる・寝るができないときはコインを見せる・受ける
+ * （どちらにするかは js/rules/town.js の playerAct が決める）。
+ * COIN_KEYS.present と同じキーを含むので、シーンは先にこちらを見る。
+ * @type {{ act: string[] }}
+ */
+export const LIVING_KEYS = Object.freeze({
+  /** 食べる・寝るのキー（Z。BATTLE_KEYS から作る）。 */
+  act: BATTLE_KEYS.z,
+});
