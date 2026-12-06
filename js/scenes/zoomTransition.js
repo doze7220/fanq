@@ -1,0 +1,195 @@
+/**
+ * 責務: 街と戦闘のつなぎ（ズーム）。つなぎの見せ方だけの状態の作成と、街 → 戦闘・戦闘 → 街の2つの口と、そのシーンを持つ。
+ * プレイヤーが暗転したときの暗転は fadeTransition.js。
+ */
+import { Engine, Scene } from 'oz';
+import { TRANSITION } from '../tuning.js';
+import { LAYERS } from '../names.js';
+import { isAway } from '../rules/living.js';
+import { periodOf } from '../rules/clock.js';
+import { lineUpPlacement, lerpLineUp, zoomTimeline, zoomFrame } from '../view/zoomProjection.js';
+import { drawZoomedTown } from '../view/zoomView.js';
+import { drawDayTint } from '../view/dayTint.js';
+
+/**
+ * ズームのつなぎ（見せ方だけの状態）。ルールの状態は持たず、作るときに写した値と借りた描画の部品だけを持つ。
+ * 借りた描画の部品（townPainter・personPainter）は街のシーンが持ち、つなぎは手放さない。街のシーンがスタックに残っている間だけ使う。
+ * 街は止まっているので others・period は作るときに1回だけ求める。
+ * @typedef {object} ZoomLink
+ * @property {import('../view/townView.js').TownPainter} townPainter 街の描き方（街のシーンのもの）
+ * @property {import('../view/personView.js').PersonPainter} personPainter 人の描き方（街のシーンのもの）
+ * @property {{ x: number, y: number }} camera つなぎを始めたときの街の画面のカメラの位置（街のドット）
+ * @property {import('../view/zoomProjection.js').LineUp} start 二人の並び直す前の位置の写し
+ * @property {import('../view/zoomProjection.js').LineUp} lineUp 並び直した位置（lineUpPlacement の結果）
+ * @property {{ player: number, opponent: number }} looks 二人の見た目の番号の写し
+ * @property {{ x: number, y: number, facing: string, moving: boolean, walked: number, look: number }[]} others 二人と、いない人を除いた人（作るときに1回だけ求める）
+ * @property {string} period 時間帯（periodOf(town.clock)。作るときに1回だけ求める）
+ * @property {import('../view/zoomProjection.js').ZoomFrame} endFrame ズームの終わり（t = 1）の1コマ
+ * @property {function(CanvasRenderingContext2D): void} drawBackdrop 戦闘の背景（ズームの終わりの1コマを二人を除いて描く）
+ * @property {function(CanvasRenderingContext2D): void} drawOverlay 戦闘の二人の後に重ねるもの（時間帯の色合い）
+ */
+
+/**
+ * ズームのつなぎを作る。街のルールの状態は読むだけで書き換えない（二人の位置・見た目は写し、others・period は1回だけ求める）。
+ * 呼ぶのは、街のシーンが戦闘へつなぐとき（二人がコインを出した瞬間）。
+ * @param {object} args 作るための値
+ * @param {object} args.town 街の状態（player・people・clock を読む）
+ * @param {object} args.opponent 相手の人の状態（beginPlayerFight が返したもの）
+ * @param {{ x: number, y: number }} args.camera いまの街の画面のカメラの位置
+ * @param {import('../view/townView.js').TownPainter} args.townPainter 街のシーンの街の描き方
+ * @param {import('../view/personView.js').PersonPainter} args.personPainter 街のシーンの人の描き方
+ * @returns {ZoomLink} ズームのつなぎ
+ */
+export function createZoomLink({ town, opponent, camera, townPainter, personPainter }) {
+  const { player } = town;
+  const start = {
+    player: { x: player.x, y: player.y },
+    opponent: { x: opponent.x, y: opponent.y },
+  };
+  const lineUp = lineUpPlacement(start.player, start.opponent);
+  const others = town.people.filter((person) => person !== player && person !== opponent && !isAway(person));
+  const period = periodOf(town.clock);
+  const endFrame = zoomFrame({ camera, origin: lineUp.player, t: 1 });
+  return {
+    townPainter,
+    personPainter,
+    camera: { x: camera.x, y: camera.y },
+    start,
+    lineUp,
+    looks: { player: player.look, opponent: opponent.look },
+    others,
+    period,
+    endFrame,
+    drawBackdrop: (ctx) => {
+      drawZoomedTown(ctx, { frame: endFrame, townPainter, personPainter, people: others, pair: [] });
+    },
+    drawOverlay: (ctx) => {
+      drawDayTint(ctx, period);
+    },
+  };
+}
+
+/**
+ * ズームのシーン。見せ方の状態は経過時間 elapsedMs だけ（ほかは作るときに渡す link・direction・next）。
+ * 'in' は並び直し → ズーム、'out' は逆のズーム → 逆の並び直し。
+ * シーンの操作（popScene・pushScene）は update の中だけで呼び、draw・init・destroy では呼ばない。
+ */
+class ZoomScene extends Scene {
+  /**
+   * @param {object} options 設定
+   * @param {ZoomLink} options.link ズームのつなぎ
+   * @param {'in'|'out'} options.direction 入る（in）か戻る（out）か
+   * @param {Scene|null} [options.next=null] 終わったときに積むシーン（入るときの戦闘。戻るときは無し）
+   */
+  constructor({ link, direction, next = null }) {
+    super();
+    this.link = link;
+    this.direction = direction;
+    this.next = next;
+    this.elapsedMs = 0;
+  }
+
+  /**
+   * 時間を進め、終わったら自分を外す（next があれば積む）。
+   * @param {number} dt 経過時間（ミリ秒）
+   * @returns {void}
+   */
+  update(dt) {
+    this.elapsedMs += dt;
+    if (!zoomTimeline(this.elapsedMs, this.direction).done) return;
+    Engine.popScene();
+    if (this.next !== null) Engine.pushScene(this.next);
+  }
+
+  /**
+   * 経過時間から並び直しの位置とズームの値を求め、ズームの1コマ → 時間帯の色合いの順に描く。主レイヤーだけに描き、状態は変えない。
+   * 並び直しの間（0 < lineUp < 1）は二人を歩きのコマで描く。向きはプレイヤーが右、相手が左。
+   * @param {CanvasRenderingContext2D} ctx 論理座標で描ける描画コンテキスト
+   * @param {string} layer 描画対象のレイヤー名
+   * @returns {void}
+   */
+  draw(ctx, layer) {
+    if (layer !== LAYERS.main) return;
+    const { link } = this;
+    const { lineUp, zoom } = zoomTimeline(this.elapsedMs, this.direction);
+    const placed = lerpLineUp(link.start, link.lineUp, lineUp);
+    const moving = lineUp > 0 && lineUp < 1;
+    const frame = zoomFrame({ camera: link.camera, origin: link.lineUp.player, t: zoom });
+    drawZoomedTown(ctx, {
+      frame,
+      townPainter: link.townPainter,
+      personPainter: link.personPainter,
+      people: link.others,
+      pair: [
+        {
+          person: { ...placed.player, facing: 'right', moving, look: link.looks.player },
+          isPlayer: true,
+        },
+        {
+          person: { ...placed.opponent, facing: 'left', moving, look: link.looks.opponent },
+          isPlayer: false,
+        },
+      ],
+    });
+    drawDayTint(ctx, link.period);
+  }
+}
+
+/**
+ * 勝敗を見せる間のシーン。何も描かず（下の戦闘の勝敗の表示が見える）、TRANSITION.resultHoldMs たったら
+ * 自分と戦闘を外して逆の動きのズームのシーンを積む。見せ方の状態は elapsedMs だけ。
+ * シーンの操作は update の中だけで呼び、draw・init・destroy では呼ばない。
+ */
+class ResultHoldScene extends Scene {
+  /**
+   * @param {object} options 設定
+   * @param {ZoomLink} options.link ズームのつなぎ
+   */
+  constructor({ link }) {
+    super();
+    this.link = link;
+    this.elapsedMs = 0;
+  }
+
+  /**
+   * 時間を進め、勝敗を見せる時間がたったら、自分 → 戦闘の順に外して逆の動きのズームのシーンを積む。
+   * @param {number} dt 経過時間（ミリ秒）
+   * @returns {void}
+   */
+  update(dt) {
+    this.elapsedMs += dt;
+    if (this.elapsedMs < TRANSITION.resultHoldMs) return;
+    Engine.popScene();
+    Engine.popScene();
+    Engine.pushScene(new ZoomScene({ link: this.link, direction: 'out' }));
+  }
+
+  /**
+   * 何も描かない。
+   * @returns {void}
+   */
+  draw() {}
+}
+
+/**
+ * 口「街 → 戦闘」：並び直し → ズームを見せ、終わったら戦闘のシーンを積む。
+ * 呼んでよい場所：最前面のシーン（街）の update・onKeyDown の中。呼ぶときのスタックは `[街]`（街が最前面）。
+ * スタックの動き：`[街]` → `[街, ズーム(入る)]` → `[街, 戦闘]`。
+ * @param {ZoomLink} link createZoomLink で作ったズームのつなぎ
+ * @param {Scene} battleScene 積む戦闘のシーン（積むたびに新しいインスタンスを渡す）
+ * @returns {void}
+ */
+export function zoomToBattle(link, battleScene) {
+  Engine.pushScene(new ZoomScene({ link, direction: 'in', next: battleScene }));
+}
+
+/**
+ * 口「戦闘 → 街」：勝敗を見せる間をおき、戦闘を外して、逆の動きのズーム → 逆の並び直しで街へ戻る。
+ * 呼んでよい場所：最前面のシーン（戦闘）の update・onKeyDown の中（BattleScene の onResult の中）。呼ぶときのスタックは `[街, 戦闘]`（戦闘が最前面）。
+ * スタックの動き：`[街, 戦闘]` → `[街, 戦闘, 勝敗を見せる間]` → `[街, ズーム(戻る)]` → `[街]`。
+ * @param {ZoomLink} link createZoomLink で作ったズームのつなぎ（入るときと同じもの）
+ * @returns {void}
+ */
+export function zoomToTown(link) {
+  Engine.pushScene(new ResultHoldScene({ link }));
+}
