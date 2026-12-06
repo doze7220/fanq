@@ -2,6 +2,14 @@
  * 責務: 調整用の数値（画面の大きさ・文字の大きさなど、遊びながら変える値）の置き場。
  * 調整用の数値はここだけに書く。何も import しない。
  */
+/*
+ * 【攻撃（Z・X・C のような種類）を1つ足すときの書き足す所】
+ *  - js/tuning.js の ATTACKS（攻撃の表）と、NPC_STYLE.weights の鍵。
+ *  - js/rules/fighter.js の ATTACK_PRIORITY（重い順の並び）。
+ *  - js/keymap.js の BATTLE_KEYS（キー）。
+ *  - js/view/fighterView.js の出の絵の表。
+ *  - js/rules/npcFighting.js の癖の重み。
+ */
 
 /**
  * 画面の論理解像度（ピクセル）。Engine.start の width・height に渡す。
@@ -111,4 +119,163 @@ export const GALLERY = Object.freeze({
   labelY: 24,
   /** 動きの名前の文字の大きさ（論理座標のピクセル）。 */
   textSize: 14,
+});
+
+/**
+ * 戦闘全体の数値。
+ * @type {{ timeLimitMs: number, staminaRegenPerSec: number, windedMs: number, windedRecoverRatio: number, flinchMs: readonly number[], minDamage: number, simStepMs: number }}
+ */
+export const BATTLE = Object.freeze({
+  /** 1試合の制限時間（ミリ秒）。 */
+  timeLimitMs: 60000,
+  /** 何も押していない待機中のスタミナの回復（1秒あたり）。 */
+  staminaRegenPerSec: 25,
+  /** 息切れの長さ（ミリ秒）。 */
+  windedMs: 1800,
+  /** 息切れが終わったときに戻すスタミナの割合（最大スタミナ × この値）。 */
+  windedRecoverRatio: 0.4,
+  /** 怯みの強さごとの怯みの長さ（ミリ秒）。添字が ATTACKS の flinchLevel（0 は怯まない）。 */
+  flinchMs: Object.freeze([0, 350, 700]),
+  /** 攻撃力を掛けて丸めたダメージの下限。 */
+  minDamage: 1,
+  /** 描画なしの早回しの1刻み（ミリ秒）。 */
+  simStepMs: 10,
+});
+
+/**
+ * 攻撃の表。鍵は攻撃の名前（'z'・'x'・'c'）。
+ *
+ * 値を変えるときは、読み合い（ガードにZ、Zの連打にXかC、Xの連打にC、ガードからの反撃）が成り立つ次の大小関係を守る。
+ *  - 出の速さ: z.startupMs < x.startupMs < c.startupMs。
+ *  - ガードにZ: z.guardStaminaDamage > z.cost（ガードし続ける側が先に尽きる）。
+ *  - Zの連打にXかC: z.flinchLevel = 0（Z では止まらない）、x.flinchLevel ≥ 1（当てると相手の出が止まる）。
+ *  - Xの連打にC: x.flinchLevel ≤ c.armorLevel < c.flinchLevel、かつ c.startupMs が「X の出＋戻り＋次の X の出」より短い（550 < 250 + 250 + 250）。
+ *  - ガードから反撃: x.recoveryMs + x.guardedStunMs > z.startupMs、c.recoveryMs + c.guardedStunMs > z.startupMs（初期値では 450 > 250、900 > 250）。
+ *  - ガードへのスタミナの減り: z > x、x.guardStaminaDamage < x.cost、c はほとんど減らない。
+ *
+ * 各項目の意味は 'z' の項目の注釈のとおり（x・c も同じ）。
+ * @type {{ z: Attack, x: Attack, c: Attack }}
+ */
+export const ATTACKS = Object.freeze({
+  /** 速い攻撃。怯ませない。 */
+  z: Object.freeze({
+    /** 出の時間（ミリ秒）。この間に相手に止められうる。 */
+    startupMs: 100,
+    /** 当たる瞬間の後の戻りの時間（ミリ秒）。 */
+    recoveryMs: 150,
+    /** HPダメージ（攻撃力を掛ける前）。 */
+    damage: 4,
+    /** ガードした側のスタミナの減り（攻撃力は掛けない）。 */
+    guardStaminaDamage: 14,
+    /** 出すときの自分のスタミナの消費。 */
+    cost: 4,
+    /** 当てた相手の怯みの強さ（0 怯まない・1 軽い・2 強い）。 */
+    flinchLevel: 0,
+    /** 出の間に受けても止まらない怯みの強さの上限。 */
+    armorLevel: 0,
+    /** ガードされたとき、戻りの時間に足される硬直（ミリ秒）。 */
+    guardedStunMs: 0,
+  }),
+  /** 中くらいの攻撃。当てると相手を軽く怯ませる。 */
+  x: Object.freeze({
+    /** 出の時間（ミリ秒）。 */
+    startupMs: 250,
+    /** 戻りの時間（ミリ秒）。 */
+    recoveryMs: 250,
+    /** HPダメージ（攻撃力を掛ける前）。 */
+    damage: 9,
+    /** ガードした側のスタミナの減り。 */
+    guardStaminaDamage: 6,
+    /** 出すときの自分のスタミナの消費。 */
+    cost: 10,
+    /** 当てた相手の怯みの強さ。 */
+    flinchLevel: 1,
+    /** 出の間に受けても止まらない怯みの強さの上限。 */
+    armorLevel: 0,
+    /** ガードされたときの硬直（ミリ秒）。 */
+    guardedStunMs: 200,
+  }),
+  /** 遅くて重い攻撃。出の間は軽い怯みでは止まらず、当てると相手を強く怯ませる。 */
+  c: Object.freeze({
+    /** 出の時間（ミリ秒）。 */
+    startupMs: 550,
+    /** 戻りの時間（ミリ秒）。 */
+    recoveryMs: 400,
+    /** HPダメージ（攻撃力を掛ける前）。 */
+    damage: 20,
+    /** ガードした側のスタミナの減り。 */
+    guardStaminaDamage: 2,
+    /** 出すときの自分のスタミナの消費。 */
+    cost: 25,
+    /** 当てた相手の怯みの強さ。 */
+    flinchLevel: 2,
+    /** 出の間に受けても止まらない怯みの強さの上限（軽い怯みでは止まらない）。 */
+    armorLevel: 1,
+    /** ガードされたときの硬直（ミリ秒）。 */
+    guardedStunMs: 500,
+  }),
+});
+
+/**
+ * プレイヤーの戦うステータス（決まった値）。js/rules/fighterStats.js の playerStats が写す。
+ * @type {{ maxHp: number, power: number, maxStamina: number }}
+ */
+export const PLAYER_FIGHTER = Object.freeze({
+  /** 最大HP。 */
+  maxHp: 100,
+  /** HPダメージに掛ける倍率。 */
+  power: 1,
+  /** 最大スタミナ。 */
+  maxStamina: 100,
+});
+
+/**
+ * NPC の戦うステータスの幅。js/rules/fighterStats.js の rollNpcStats が乱数でこの幅から作る。
+ * 整数の項目（maxHp・maxStamina）は両端を含み、power は min 以上 max 未満。
+ * @type {{ maxHp: { min: number, max: number }, power: { min: number, max: number }, maxStamina: { min: number, max: number } }}
+ */
+export const NPC_FIGHTER = Object.freeze({
+  /** 最大HPの幅。 */
+  maxHp: Object.freeze({ min: 70, max: 130 }),
+  /** 攻撃力（HPダメージに掛ける倍率）の幅。 */
+  power: Object.freeze({ min: 0.8, max: 1.25 }),
+  /** 最大スタミナの幅。 */
+  maxStamina: Object.freeze({ min: 70, max: 130 }),
+});
+
+/**
+ * NPC の戦い方（癖と反応のしやすさ）の幅。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（すべて min 以上 max 未満）。
+ * @type {{ weights: { z: { min: number, max: number }, x: { min: number, max: number }, c: { min: number, max: number }, guard: { min: number, max: number }, rest: { min: number, max: number } }, react: { guardVsWindup: { min: number, max: number }, zVsGuard: { min: number, max: number }, counterVsZ: { min: number, max: number } }, heavyCounterRatio: { min: number, max: number }, reactDelayMs: { min: number, max: number }, thinkMs: { min: number, max: number }, reactHoldMs: number }}
+ */
+export const NPC_STYLE = Object.freeze({
+  /** 癖の重み（何を押しやすいか）の幅。鍵は攻撃の名前（z・x・c）と guard・rest（何も押さない）。 */
+  weights: Object.freeze({
+    /** Z の押しやすさ。 */
+    z: Object.freeze({ min: 0.2, max: 1 }),
+    /** X の押しやすさ。 */
+    x: Object.freeze({ min: 0.2, max: 1 }),
+    /** C の押しやすさ。 */
+    c: Object.freeze({ min: 0.05, max: 0.6 }),
+    /** ガードの押しやすさ。 */
+    guard: Object.freeze({ min: 0.1, max: 0.8 }),
+    /** 何も押さない（スタミナを回復させる）押しやすさ。 */
+    rest: Object.freeze({ min: 0.2, max: 0.8 }),
+  }),
+  /** 相手の手を見たときに反応する確率の幅。 */
+  react: Object.freeze({
+    /** 相手の C の振りかぶりを見てガードする確率。 */
+    guardVsWindup: Object.freeze({ min: 0.1, max: 0.9 }),
+    /** 相手のガードを見て Z を出す確率。 */
+    zVsGuard: Object.freeze({ min: 0.1, max: 0.9 }),
+    /** 相手の Z を見て X か C で反撃する確率。 */
+    counterVsZ: Object.freeze({ min: 0.1, max: 0.9 }),
+  }),
+  /** Z への反撃を C にする割合の幅（残りは X）。 */
+  heavyCounterRatio: Object.freeze({ min: 0, max: 0.6 }),
+  /** 相手の手を見てから反応を出すまでの遅れ（ミリ秒）の幅。 */
+  reactDelayMs: Object.freeze({ min: 120, max: 400 }),
+  /** 癖で選んだ1つの押し方を続ける時間（ミリ秒）の幅。 */
+  thinkMs: Object.freeze({ min: 250, max: 700 }),
+  /** 反応で Z・X を押し続ける時間（ミリ秒。人ごとに変えない固定値）。 */
+  reactHoldMs: 120,
 });
