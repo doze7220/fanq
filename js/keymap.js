@@ -19,12 +19,30 @@ export const MOVE_KEYS = Object.freeze({
 });
 
 /**
- * 開発モードのときだけ使うキー（KeyboardEvent.code）。
- * @type {{ poseGallery: string }}
+ * 戦闘の操作ごとのキー（KeyboardEvent.code）。配列なので後で別のキーを足せる。
+ * 攻撃の名前（z・x・c）は js/tuning.js の ATTACKS の鍵と同じ。
+ * @type {{ z: string[], x: string[], c: string[], guard: string[] }}
+ */
+export const BATTLE_KEYS = Object.freeze({
+  /** Z（軽い攻撃）のキー。 */
+  z: Object.freeze(['KeyZ']),
+  /** X（中くらいの攻撃）のキー。 */
+  x: Object.freeze(['KeyX']),
+  /** C（重い攻撃）のキー。 */
+  c: Object.freeze(['KeyC']),
+  /** ガードのキー。 */
+  guard: Object.freeze(['KeyV']),
+});
+
+/**
+ * 開発モード・開発用の起動方法のときだけ使うキー（KeyboardEvent.code）。
+ * @type {{ poseGallery: string, battleRetry: string }}
  */
 export const DEBUG_KEYS = Object.freeze({
   /** 人の絵の一覧の出し入れ。 */
   poseGallery: 'KeyP',
+  /** 開発用の起動方法の戦闘で、決着の後に新しい相手と戦い直す。 */
+  battleRetry: 'Enter',
 });
 
 /**
@@ -37,5 +55,22 @@ export function moveInput(isDown) {
   return {
     x: (any(MOVE_KEYS.right) ? 1 : 0) - (any(MOVE_KEYS.left) ? 1 : 0),
     y: (any(MOVE_KEYS.down) ? 1 : 0) - (any(MOVE_KEYS.up) ? 1 : 0),
+  };
+}
+
+/**
+ * 戦闘のキーの押下から、押しているキーの形を求める。押しているかだけを返し、
+ * 同時押しでどれを優先するかは js/rules/fighter.js が決める（ここでは決めない）。
+ * 戻り値の形は js/rules/fighter.js の BattleInput と同じ（keymap は何も import しないので、ここで指す）。
+ * @param {function(string): boolean} isDown キーコードを受け取り、押されていれば真を返す関数
+ * @returns {{ z: boolean, x: boolean, c: boolean, guard: boolean }} 各操作のキーを押しているか
+ */
+export function battleInput(isDown) {
+  const any = (codes) => codes.some((code) => isDown(code));
+  return {
+    z: any(BATTLE_KEYS.z),
+    x: any(BATTLE_KEYS.x),
+    c: any(BATTLE_KEYS.c),
+    guard: any(BATTLE_KEYS.guard),
   };
 }
