@@ -30,10 +30,12 @@ export class DevBattleScene extends BattleScene {
 
   /**
    * 決着の後に再戦のキーが押されたら、新しい相手の戦闘に替える。
+   * 始めに親の onKeyDown を呼ぶ（呼ばないと戦闘中の Z の押した瞬間が数えられない）。
    * @param {string} code KeyboardEvent.code
    * @returns {void}
    */
   onKeyDown(code) {
+    super.onKeyDown(code);
     if (this.battle.result !== null && code === DEBUG_KEYS.battleRetry) Engine.changeScene(new DevBattleScene());
   }
 
