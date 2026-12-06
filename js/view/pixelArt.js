@@ -1,6 +1,6 @@
 /**
  * 責務: ドット絵のデータ（パレット＋文字の並び）を整数倍で焼き付けた絵（CanvasCache）にし、焼き付けをドット単位にそろえた位置に描く。
- * 描くのは CanvasCache に渡された ctx だけで、Canvas の取得・DOM には触れない。
+ * 倍率を変えて画面の位置に描く口（ズーム用）も持つ。描くのは CanvasCache に渡された ctx だけで、Canvas の取得・DOM には触れない。
  */
 import { CanvasCache } from 'oz';
 import { PIXEL } from '../tuning.js';
@@ -66,6 +66,29 @@ export const NO_CAMERA = Object.freeze({ x: 0, y: 0 });
 export function drawBakedAt(ctx, baked, x, y, { cam = NO_CAMERA, scale = PIXEL.scale } = {}) {
   ctx.save();
   ctx.translate((Math.round(x) - cam.x) * scale, (Math.round(y) - cam.y) * scale);
+  baked.draw(ctx);
+  ctx.restore();
+}
+
+/**
+ * 焼き付けを、倍率（横・縦）を変えて画面の位置に描く（ズーム用）。
+ * 位置 `screenX`・`screenY` は論理座標のピクセルで、`Math.round` してから translate する。
+ * `scaleX`・`scaleY` は 1 ドットあたりの論理座標のピクセル（`scaleY` の既定は `scaleX`）、
+ * `bakeScale` は焼き付けたときの倍率（既定は PIXEL.scale）で、`scale(scaleX / bakeScale, scaleY / bakeScale)` を掛ける。
+ * 拡大して描くので、にじまないよう画像の補間を切る（`imageSmoothingEnabled = false`。ENGINE_API 25章）。
+ * `scaleX === bakeScale` で `scaleY` も同じなら、`drawBakedAt` と同じ位置・大きさになる。
+ * @param {CanvasRenderingContext2D} ctx 描く先
+ * @param {{ draw(ctx: CanvasRenderingContext2D): void }} baked 焼き付け
+ * @param {number} screenX 基準（足元など）の画面の位置 x（論理座標のピクセル）
+ * @param {number} screenY 基準の画面の位置 y（論理座標のピクセル）
+ * @param {{ bakeScale?: number, scaleX: number, scaleY?: number }} options `bakeScale` は焼き付けの倍率、`scaleX`・`scaleY` は横・縦の 1 ドットあたりのピクセル
+ * @returns {void}
+ */
+export function drawBakedScaled(ctx, baked, screenX, screenY, { bakeScale = PIXEL.scale, scaleX, scaleY = scaleX }) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(screenX), Math.round(screenY));
+  ctx.scale(scaleX / bakeScale, scaleY / bakeScale);
   baked.draw(ctx);
   ctx.restore();
 }
