@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { cameraOrigin } from '../js/view/camera.js';
 import { VIEW } from '../js/tuning.js';
 
+/** テストで使う、街の広さ（ドット）。 */
 const WORLD = { worldW: 960, worldH: 544 };
 
 /**

@@ -15,7 +15,9 @@ import {
 } from '../js/view/zoomProjection.js';
 import { PIXEL, BATTLE_VIEW, SCREEN, ZOOM, VIEW, TOWN } from '../js/tuning.js';
 
+/** テストで使う、カメラの位置（街のドット）。 */
 const CAMERA = { x: 100, y: 60 };
+/** 戦闘の始まりの、左右の人の足元の間（ドット）。 */
 const GAP = BATTLE_VIEW.npcX - BATTLE_VIEW.playerX;
 
 /**

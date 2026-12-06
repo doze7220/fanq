@@ -84,7 +84,7 @@ export class PersonPainter {
 
   /**
    * 人1人を街のドット座標の足元の位置に描く。moving なら歩きのコマ、止まっていれば待機。
-   * 歩きのコマは Math.floor(person.walked / PERSON_VIEW.stepDots) % 2。向きは person.facing。
+   * 歩きのコマは walkFrame(person.walked) で選ぶ。向きは person.facing。
    * isPlayer なら体より先に足元の目印を、輪の中央が足元の点に合うように描く（向きで変えない）。
    * 人の状態は読むだけ。位置は Math.round した街のドットからカメラを引いて this.scale を掛ける（drawBakedAt）。
    * @param {CanvasRenderingContext2D} ctx 描く先

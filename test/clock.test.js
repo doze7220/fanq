@@ -14,6 +14,7 @@ import {
   nextMorningMs,
 } from '../js/rules/clock.js';
 
+/** 時間帯の始まりの時（区切りを変えても期待する時間帯が保たれるよう、時刻はここから作る）。 */
 const S = CLOCK.periodStartHours;
 
 /**

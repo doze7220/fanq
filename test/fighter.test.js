@@ -27,8 +27,8 @@ function keys(input) {
 }
 
 /**
- * 右向きの人を作る。
- * @param {number} [facing] 向き
+ * 指定の向きの人を作る（省略すると右向き）。
+ * @param {number} [facing] 向き（1 が右、-1 が左）
  * @returns {import('../js/rules/fighter.js').Fighter} 立っている人
  */
 function make(facing = 1) {

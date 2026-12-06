@@ -33,6 +33,14 @@ test('最初の順位は、プレイヤーが最下位・NPC が最大HP＋攻�
   assert.deepEqual(r.records[3], { wins: 0, losses: 0 });
 });
 
+test('最初の順位は、最大HPだけでなく攻撃力も足した合計で並ぶ（最大HPが低くても合計が高ければ上）', () => {
+  const player = person(0, 500);
+  const a = { id: 1, stats: { maxHp: 100, power: 30 } };
+  const b = { id: 2, stats: { maxHp: 110, power: 10 } };
+  const r = createRanking([player, b, a], player);
+  assert.deepEqual(r.order, [1, 2, 0]);
+});
+
 test('下位が上位に勝つと二人が入れ替わる', () => {
   const { people, player } = setup();
   const r = createRanking(people, player);

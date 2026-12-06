@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { standardStage, facingAt, bodyGap, moveFighters } from '../js/rules/battleStage.js';
 import { BATTLE, BATTLE_VIEW, SCREEN } from '../js/tuning.js';
 
+/** 体の幅の半分（ドット）。 */
 const HW = BATTLE.bodyHalfWidth;
 
 /**

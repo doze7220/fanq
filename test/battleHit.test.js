@@ -7,6 +7,7 @@ import { bodyGap } from '../js/rules/battleStage.js';
 import { inReach, resolveHit } from '../js/rules/battleHit.js';
 import { BATTLE, PUNCH } from '../js/tuning.js';
 
+/** 体の幅の半分（ドット）。 */
 const HW = BATTLE.bodyHalfWidth;
 
 /**
