@@ -110,7 +110,7 @@ function materialOf(people) {
 }
 
 test('NPC 同士が見せ合い、受ければその場で決着する（画面が無いとき）。HP・スタミナの書き戻し・コイン・勝ち数と負け数・順位が起きる', () => {
-  const town = makeTown(5, 3);
+  const town = makeTown(3, 3);
   const before = town.people.slice(1).map((p) => ({ coins: p.coins }));
   const ticks = tickUntil(town, null, () => totalWins(town) > 0, 6000);
   assert.ok(ticks > 0, 'NPC 同士のファイトが起きていない');
@@ -291,9 +291,9 @@ test('いない NPC は見せる側にも見せられる側にもならない', 
 });
 
 test('相手の所持コインが0枚なら見せない', () => {
-  const baseline = makeTown(5, 2);
+  const baseline = makeTown(3, 2);
   assert.ok(tickUntil(baseline, null, () => totalWins(baseline) > 0, 6000) > 0);
-  const town = makeTown(5, 2);
+  const town = makeTown(3, 2);
   town.people[2].coins = 0;
   for (let i = 0; i < 1500; i += 1) {
     stepTown(town, NONE, DT, null);

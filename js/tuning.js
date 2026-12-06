@@ -137,12 +137,12 @@ export const BATTLE = Object.freeze({
 });
 
 /**
- * 連打バトルのパンチ（攻撃は1種類）の数値。値は初期値で、次のサブフェイズで調整する。
+ * 連打バトルのパンチ（攻撃は1種類）の数値。値は test/mashOdds.test.js の勝ちやすさの目盛りに合わせてある。変えたら目盛りに入るかを確かめる。
  * 値を変えるときは次の関係を守る。
  *  - 0 < fastestMs < slowestMs（速く連打するほど早く当たるが、fastestMs より早くはならず、遅くとも slowestMs で当たる）。
  *  - pressGain > 0（連打すると振りかぶりが進む）。
  *  - pressCost > 0（速く連打するほど、同じダメージに使うスタミナが多くなる）。
- *  - BATTLE.flinchMs < recoveryMs + fastestMs（のけぞりが明けてから、相手の次のパンチが当たる前にガードが間に合う。初期値で 300 < 150 + 250）。
+ *  - BATTLE.flinchMs < recoveryMs + fastestMs（のけぞりが明けてから、相手の次のパンチが当たる前にガードが間に合う。今の値で 300 < 150 + 250）。
  * @type {{ slowestMs: number, fastestMs: number, pressGain: number, recoveryMs: number, damage: number, baseCost: number, pressCost: number }}
  */
 export const PUNCH = Object.freeze({
@@ -207,7 +207,7 @@ export const NPC_FIGHTER = Object.freeze({
 });
 
 /**
- * NPC の戦い方（連打の波とガードのしやすさ）の幅と固定値。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。値は初期値で、次のサブフェイズで調整する。
+ * NPC の戦い方（連打の波とガードのしやすさ）の幅と固定値。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。値は test/mashOdds.test.js の勝ちやすさの目盛りに合わせてある。変えたら目盛りに入るかを確かめる。
  * 値を変えるときは次の関係を守る。
  *  - guardTired.min > guardCalm.max、guardVsMash.min > guardCalm.max（スタミナが減ったとき・相手が速く連打しているときのほうが、必ずガードしやすい）。
  *  - peakPerSec.min > 0、troughRatio.min > 0（連打の間隔が無限にならない）。
@@ -217,9 +217,9 @@ export const NPC_FIGHTER = Object.freeze({
  */
 export const NPC_STYLE = Object.freeze({
   /** 連打の波の高さ（一番速いときの秒間の回数）の幅。 */
-  peakPerSec: Object.freeze({ min: 3, max: 7.5 }),
+  peakPerSec: Object.freeze({ min: 5.25, max: 7.5 }),
   /** 一番遅いときの速さの、一番速いときに対する割合の幅。 */
-  troughRatio: Object.freeze({ min: 0.15, max: 0.5 }),
+  troughRatio: Object.freeze({ min: 0.4, max: 0.8 }),
   /** 連打の波の周期（ミリ秒）の幅。 */
   periodMs: Object.freeze({ min: 2000, max: 6000 }),
   /** 連打の間隔に掛けるばらつきの幅（間隔 × (1 + jitter × (2r − 1))）。 */
