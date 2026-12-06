@@ -13,7 +13,7 @@
 ### 1. プロジェクト現況スナップショット（最終更新：2026-12-06）
 * Phase 2（連打バトル）をクローズした（発注者のテストプレイで問題なし）。戦闘は Z の連打の速さとスタミナで決まる連打バトル（V でガード）。街を歩き、コインを見せ合ってズームで戦闘に入り、暮らしながら NPC 同士のファイトで動くランキングを上げる流れは Phase 1 のまま。開発用の起動方法は `?debug`（P で人の絵の一覧、戦闘中の Z・X・C の押しっぱなしがオート連打）と `?battle`（NPC 1人との戦闘。左下に戦績）。人間 vs NPC の勝ちやすさは自動テスト `test/mashOdds.test.js` の目盛りに合わせてある。
 * OZ Engine（`oz/`、VERSION 0.1.0）と決まりの検査（`tools/`）を取り込み済み。検査は `node --test` と `node tools/check.mjs`。
-* 次は、リード設計セッション（`oz-dir-session`）で Phase 3 の DIR を策定する（`_doc/PROJECT_MILESTONE.md` の P3）。
+* Phase 3（移動とパンチ）の DIR を発行した（`_log/dir/261206_2231_DIR_Phase03-00_移動とパンチ.md`）。次は、新しいセッションで `oz-req-session` により Phase 3 を進める。題名は Interrupt で `FANQ CITY AROUND` に改名済み。
 
 ---
 
