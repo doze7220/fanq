@@ -373,16 +373,34 @@ export const COIN = Object.freeze({
 });
 
 /**
- * 街と戦闘のつなぎの暗転の調整用の数値。
+ * 街と戦闘のつなぎの数値。`fadeOutMs` は戦闘 → 街の暗転（プレイヤーが暗転したとき）と
+ * プレイヤーがいない間の暗転、`fadeInMs` はプレイヤーがいない間の暗転の明ける時間、
+ * `resultHoldMs` は決着の後に勝敗を見せる時間（ズームでも暗転でも）。
  * @type {{ fadeOutMs: number, fadeInMs: number, resultHoldMs: number }}
  */
 export const TRANSITION = Object.freeze({
-  /** 暗くなる時間（ミリ秒）。 */
+  /** 暗くなる時間（ミリ秒）。戦闘 → 街の暗転と、プレイヤーがいない間の暗転で使う。 */
   fadeOutMs: 500,
-  /** 明ける時間（ミリ秒）。 */
+  /** 明ける時間（ミリ秒）。プレイヤーがいない間の暗転で使う。 */
   fadeInMs: 500,
-  /** 決着の後、勝敗の表示を見せる時間（ミリ秒）。 */
+  /** 決着の後、勝敗の表示を見せる時間（ミリ秒）。ズームでも暗転でも使う。 */
   resultHoldMs: 1500,
+});
+
+/**
+ * 街と戦闘のつなぎのズーム（見下ろしから横からの視点へ倒れる擬似的なズーム）の数値。
+ * `BATTLE_VIEW.scale` は `PIXEL.scale` の整数倍であること（ズームの終わりの1コマでドットがそろう条件）。
+ * @type {{ lineUpMs: number, zoomMs: number, lookDownDeg: number, fadeEndProgress: number }}
+ */
+export const ZOOM = Object.freeze({
+  /** 二人が横一列に並び直す時間（ミリ秒）。 */
+  lineUpMs: 400,
+  /** ズームの時間（ミリ秒）。戻るときも同じ。 */
+  zoomMs: 1000,
+  /** ズームの終わりの横からの視点が見下ろす角度（度。10〜15 ほど）。地面のつぶれ方（sin）を決める。 */
+  lookDownDeg: 12,
+  /** 屋根と手前の立て看板が消えきる、なめらかにしたズームの進み具合（0〜1。0 より大きいこと）。 */
+  fadeEndProgress: 0.6,
 });
 
 /**
