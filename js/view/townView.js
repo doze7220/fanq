@@ -1,10 +1,11 @@
 /**
- * 責務: 街の地図（ルールのデータ）を読んで、地面（床・屋根）の絵を描き、壁と置き物の立て看板を作る。
+ * 責務: 街の地図（ルールのデータ）を読んで、地面（床・屋根）の絵を描き、壁と置き物の立て看板を作る（ズームの1コマの描き方も持つ。値は zoomProjection.js から受け取る）。
  * 地図は読むだけで書き換えず、通れるかの判断はしない（それは js/rules/townMap.js と walkable.js の受け持ち）。
  * 記号の表の ground・part・prop と絵の鍵の対応（townArt.js）はここだけが持つ。
  */
 import { VIEW } from '../tuning.js';
-import { bakePixelArt, drawBakedAt } from './pixelArt.js';
+import { bakePixelArt, drawBakedAt, drawBakedScaled } from './pixelArt.js';
+import { groundRectToScreen, billboardPlacement, screenBoxVisible, visibleTileRange } from './zoomProjection.js';
 import { TOWN_PALETTE, TILE_ARTS, WALL_ARTS, DOOR_ARTS, SIGN_ARTS, PROP_ARTS } from './townArt.js';
 
 /**
@@ -38,7 +39,8 @@ function pick(table, key, what) {
 /**
  * 街の描き方。地図から地面（床・屋根）の絵のマスの表と、壁・置き物の立て看板の一覧を1回だけ作る。
  * Engine.start の後（シーンの init）で作り、シーンの destroy で `dispose()` する。
- * 描く順（床 → 立て看板 → 屋根）はシーンが決める。屋根を立て看板の後に描くのは、建物の裏の帯に入った人を隠すため。
+ * 描く順（床 → 立て看板 → 屋根）は、ふつうの街の画面ではシーンが、ズームの1コマでは js/view/zoomView.js が決める。
+ * 屋根を立て看板の後に描くのは、建物の裏の帯に入った人を隠すため。
  * 屋根の絵の鍵は 'roof' + 建物名の頭を大文字にしたもの（roofShop・roofDiner・roofMotel）。
  */
 export class TownPainter {
@@ -139,6 +141,7 @@ export class TownPainter {
         if (right < cam.x || left > cam.x + VIEW.dotsW || footY < cam.y || top > cam.y + VIEW.dotsH) return;
         drawBakedAt(ctx, item.baked, x, footY, { cam });
       },
+      drawZoomed: (ctx, frame, alpha) => this.drawBillboardZoomed(ctx, frame, alpha, item, x, footY, 0),
     };
   }
 
@@ -168,7 +171,38 @@ export class TownPainter {
         if (right < cam.x || left > cam.x + VIEW.dotsW || drawY < cam.y || top > cam.y + VIEW.dotsH) return;
         drawBakedAt(ctx, sign.baked, x, drawY, { cam });
       },
+      drawZoomed: (ctx, frame, alpha) => this.drawBillboardZoomed(ctx, frame, alpha, sign, x, footY, drawY - footY),
     };
+  }
+
+  /**
+   * 立て看板1つをズームの1コマで描く（立て看板はつぶさず、倍率 frame.scale で描く）。
+   * 位置は billboardPlacement、画面の外かの判断は絵の広がり（anchor と rows）で screenBoxVisible。
+   * alpha が 0 以下なら描かない。描く順はここでは決めない（ズームでは zoomView.js が決める）。
+   * @param {CanvasRenderingContext2D} ctx 描く先
+   * @param {import('./zoomProjection.js').ZoomFrame} frame 1コマのズームの値
+   * @param {number} alpha 透明度（0〜1）
+   * @param {{ baked: { draw(ctx: CanvasRenderingContext2D): void }, art: { rows: string[], anchor: { x: number, y: number } } }} item 絵
+   * @param {number} x 描く基準の街のドット x
+   * @param {number} footY 足元の街のドット y
+   * @param {number} liftDots 描く基準の足元からのずれ（ドット。看板は drawY − footY）
+   * @returns {void}
+   */
+  drawBillboardZoomed(ctx, frame, alpha, item, x, footY, liftDots) {
+    if (alpha <= 0) return;
+    const art = item.art;
+    const placement = billboardPlacement(frame, x, footY, liftDots);
+    const box = {
+      left: -art.anchor.x,
+      top: -art.anchor.y,
+      right: art.rows[0].length - art.anchor.x,
+      bottom: art.rows.length - art.anchor.y,
+    };
+    if (!screenBoxVisible(placement, box)) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    drawBakedScaled(ctx, item.baked, placement.x, placement.y, { scaleX: frame.scale });
+    ctx.restore();
   }
 
   /**
@@ -222,6 +256,53 @@ export class TownPainter {
    */
   drawRoofs(ctx, cam) {
     this.drawCells(ctx, this.roofCells, cam);
+  }
+
+  /**
+   * 絵のマスの表のうち画面に映るマスを、ズームの1コマで描く（地面なので縦につぶれる）。
+   * 各マスは groundRectToScreen の四角に合わせて拡大する。
+   * @param {CanvasRenderingContext2D} ctx 描く先
+   * @param {(object|null)[][]} cells floorCells か roofCells
+   * @param {import('./zoomProjection.js').ZoomFrame} frame 1コマのズームの値
+   * @returns {void}
+   */
+  drawCellsZoomed(ctx, cells, frame) {
+    const t = this.tileDots;
+    const { c0, c1, r0, r1 } = visibleTileRange(frame, { cols: this.map.cols, rows: this.map.rows, tileDots: t });
+    for (let row = r0; row <= r1; row++) {
+      for (let col = c0; col <= c1; col++) {
+        const cell = cells[row][col];
+        if (cell === null) continue;
+        const rect = groundRectToScreen(frame, col * t, row * t, t, t);
+        drawBakedScaled(ctx, cell.baked, rect.x, rect.y, { scaleX: rect.w / t, scaleY: rect.h / t });
+      }
+    }
+  }
+
+  /**
+   * 地面の床をズームの1コマで描く。描く順（床 → 立て看板 → 屋根）はズームでは zoomView.js が決める。
+   * @param {CanvasRenderingContext2D} ctx 描く先
+   * @param {import('./zoomProjection.js').ZoomFrame} frame 1コマのズームの値
+   * @returns {void}
+   */
+  drawFloorZoomed(ctx, frame) {
+    this.drawCellsZoomed(ctx, this.floorCells, frame);
+  }
+
+  /**
+   * 地面の屋根をズームの1コマで、透明度 alpha で描く（0 以下なら描かない）。立て看板の後に呼ぶのは zoomView.js。
+   * 屋根のマスの下には床の絵が無いので、屋根が薄いあいだは下地（ズームの背景）が見える。
+   * @param {CanvasRenderingContext2D} ctx 描く先
+   * @param {import('./zoomProjection.js').ZoomFrame} frame 1コマのズームの値
+   * @param {number} alpha 透明度（0〜1）
+   * @returns {void}
+   */
+  drawRoofsZoomed(ctx, frame, alpha) {
+    if (alpha <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    this.drawCellsZoomed(ctx, this.roofCells, frame);
+    ctx.restore();
   }
 
   /**
