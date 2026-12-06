@@ -12,7 +12,7 @@ import { walkPerson } from './people.js';
  *  - js/rules/living.js の PLACES・placeAt・placeStatus・usePlace
  *  - js/rules/townMap.js の entrances
  *  - js/view/townHud.js の PLACE_HINTS
- *  - js/rules/npcRoutine.js の routineGoal
+ *  - js/rules/npcRoutine.js の routineGoal・stepRoutine の着いたあとの分岐
  * 【いない理由を足すときの書き足す所】
  *  - js/rules/living.js の AWAY_REASONS・returnDuePeople の回復
  *  - js/scenes/awayBlackout.js の AWAY_MESSAGES
