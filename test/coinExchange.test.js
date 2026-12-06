@@ -1,8 +1,10 @@
-/** 責務: コインのやり取り（js/rules/coinExchange.js）の、見せる相手の選び方・見せる・受ける条件・答える・コインの受け渡しを確かめる。 */
+/** 責務: コインのやり取り（js/rules/coinExchange.js）の、見せる相手の選び方・見せる・受ける条件・答える・コインの受け渡し・NPC が見せてくる判断と1ティックの進行を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COIN } from '../js/tuning.js';
 import { createPerson } from '../js/rules/people.js';
+import { createRng } from '../js/rules/rng.js';
+import { parseTownMap } from '../js/rules/townMap.js';
 import {
   OFFER_PHASES,
   createCoinExchange,
@@ -15,6 +17,8 @@ import {
   markOf,
   beginFight,
   endFight,
+  considerChallenge,
+  stepExchange,
 } from '../js/rules/coinExchange.js';
 
 /**
@@ -164,4 +168,238 @@ test('endFight: 勝った側が1枚増え負けた側が1枚減り、引き分�
     assert.equal(me.coins, COIN.startCoins + gain);
     assert.equal(npc.coins, COIN.startCoins - gain);
   }
+});
+
+const ALWAYS = { next: () => 0 };
+const NEVER = { next: () => 0.999999 };
+
+/**
+ * 検証用の開けた地図（12列×6行、歩道。プレイヤーの出発点 @ を1つ含む）。
+ * @returns {Readonly<object>} 地図
+ */
+function openMap() {
+  return parseTownMap([',,,,,,,,,,,,', ',,,,,,,,,,,,', ',,,,,,,,,,,,', ',,,,@,,,,,,,', ',,,,,,,,,,,,', ',,,,,,,,,,,,']);
+}
+
+/**
+ * 経過時間を刻みながら stepExchange を回す。
+ * @param {object} ex 状態
+ * @param {object} map 地図
+ * @param {number} ms 合計時間（ミリ秒）
+ * @param {number} [step] 1ティックの長さ
+ * @returns {void}
+ */
+function run(ex, map, ms, step = 50) {
+  for (let t = 0; t < ms; t += step) stepExchange(ex, map, step);
+}
+
+/**
+ * NPC がプレイヤーに近づいて asking になるまで進める。
+ * @param {object} ex 状態
+ * @param {object} map 地図
+ * @param {object} offer オファー
+ * @returns {void}
+ */
+function approachUntilAsking(ex, map, offer) {
+  for (let i = 0; i < 400 && offer.phase === OFFER_PHASES.approach; i += 1) stepExchange(ex, map, 50);
+}
+
+test('NPC が見せてくる流れ: 近づいて asking（NPC に coin）、受けると accepted で二人とも coin', () => {
+  const ex = createCoinExchange();
+  const map = openMap();
+  const player = fighter(0, 100, 56);
+  const npc = fighter(1, 60, 56);
+  assert.equal(considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false }), true);
+  const offer = ex.offers[0];
+  assert.equal(offer.phase, OFFER_PHASES.approach);
+  assert.equal(markOf(ex, npc), null);
+  assert.equal(isEngaged(ex, player), false);
+  approachUntilAsking(ex, map, offer);
+  assert.equal(offer.phase, OFFER_PHASES.asking);
+  assert.equal(offer.leftMs, COIN.answerMs);
+  assert.equal(markOf(ex, npc), 'coin');
+  assert.equal(askedBy(ex, player), offer);
+  assert.equal(answerOffer(ex, player, true), true);
+  assert.equal(offer.phase, OFFER_PHASES.accepted);
+  assert.equal(markOf(ex, npc), 'coin');
+  assert.equal(markOf(ex, player), 'coin');
+});
+
+test('NPC が見せてくる流れ: 断ると declined、何もしないと answerMs の後に declined、refuseShowMs の後にオファーが無くなる。accepted にならない', () => {
+  for (const mode of ['refuse', 'timeout']) {
+    const ex = createCoinExchange();
+    const map = openMap();
+    const player = fighter(0, 100, 56);
+    const npc = fighter(1, 60, 56);
+    considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false });
+    const offer = ex.offers[0];
+    approachUntilAsking(ex, map, offer);
+    if (mode === 'refuse') {
+      assert.equal(answerOffer(ex, player, false), true);
+    } else {
+      run(ex, map, COIN.answerMs - 50);
+      assert.equal(offer.phase, OFFER_PHASES.asking);
+      run(ex, map, 50);
+    }
+    assert.equal(offer.phase, OFFER_PHASES.declined);
+    assert.equal(markOf(ex, player), 'refuse');
+    assert.equal(markOf(ex, npc), null);
+    run(ex, map, COIN.refuseShowMs - 50);
+    assert.equal(ex.offers.length, 1);
+    run(ex, map, 50);
+    assert.equal(ex.offers.length, 0);
+    assert.notEqual(offer.phase, OFFER_PHASES.accepted);
+  }
+});
+
+test('断った後のしばらくの間は同じ NPC が見せてこず、過ぎると見せてくる', () => {
+  const ex = createCoinExchange();
+  const map = openMap();
+  const player = fighter(0, 100, 56);
+  const npc = fighter(1, 60, 56);
+  considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false });
+  approachUntilAsking(ex, map, ex.offers[0]);
+  answerOffer(ex, player, false);
+  run(ex, map, COIN.refuseShowMs);
+  assert.equal(ex.offers.length, 0);
+  npc.x = 60;
+  run(ex, map, COIN.refuseCooldownMs - COIN.refuseShowMs - 50);
+  assert.equal(considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false }), false);
+  run(ex, map, 100);
+  assert.equal(considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false }), true);
+});
+
+test('見せてこない: 受ける条件を欠く NPC・コイン0枚の NPC・コイン0枚のプレイヤー・遠い NPC・誰かが近づいている相手', () => {
+  const player = fighter(0, 100, 56);
+  const tryChallenge = (ex, npc, target = player) => considerChallenge(ex, npc, target, ALWAYS, 50, { autoAnswer: false });
+
+  const lowHp = fighter(1, 60, 56);
+  lowHp.hp = lowHp.stats.maxHp * COIN.acceptHpRatio - 1;
+  assert.equal(tryChallenge(createCoinExchange(), lowHp), false);
+
+  const lowStamina = fighter(1, 60, 56);
+  lowStamina.stamina = lowStamina.stats.maxStamina * COIN.acceptStaminaRatio - 1;
+  assert.equal(tryChallenge(createCoinExchange(), lowStamina), false);
+
+  const noCoin = fighter(1, 60, 56);
+  noCoin.coins = 0;
+  assert.equal(tryChallenge(createCoinExchange(), noCoin), false);
+
+  const poorPlayer = fighter(0, 100, 56);
+  poorPlayer.coins = 0;
+  assert.equal(tryChallenge(createCoinExchange(), fighter(1, 60, 56), poorPlayer), false);
+
+  const far = fighter(1, 100 - COIN.noticeDots - 1, 56);
+  assert.equal(tryChallenge(createCoinExchange(), far), false);
+
+  const ex = createCoinExchange();
+  assert.equal(tryChallenge(ex, fighter(1, 60, 56)), true);
+  assert.equal(tryChallenge(ex, fighter(2, 140, 56)), false);
+  assert.equal(ex.offers.length, 1);
+});
+
+test('見せてこない条件を欠くときは乱数を引かず、満たすときは1回だけ引く。外れる乱数なら近づかない', () => {
+  let draws = 0;
+  const counting = { next: () => { draws += 1; return 0; } };
+  const player = fighter(0, 100, 56);
+  const noCoin = fighter(1, 60, 56);
+  noCoin.coins = 0;
+  considerChallenge(createCoinExchange(), noCoin, player, counting, 50, { autoAnswer: false });
+  assert.equal(draws, 0);
+  const ex = createCoinExchange();
+  assert.equal(considerChallenge(ex, fighter(1, 60, 56), player, counting, 50, { autoAnswer: false }), true);
+  assert.equal(draws, 1);
+  assert.equal(considerChallenge(createCoinExchange(), fighter(1, 60, 56), player, NEVER, 50, { autoAnswer: false }), false);
+});
+
+test('プレイヤーが見せて NPC が自分で決める: 受ける条件を満たす NPC は decideMs の後に accepted、欠く NPC は declined', () => {
+  for (const ok of [true, false]) {
+    const ex = createCoinExchange();
+    const map = openMap();
+    const me = fighter(0, 100, 56, 'right');
+    const npc = fighter(1, 110, 56);
+    if (!ok) npc.coins = 0;
+    const offer = showCoin(ex, [me, npc], me, { autoAnswer: true });
+    run(ex, map, COIN.decideMs - 50);
+    assert.equal(offer.phase, OFFER_PHASES.asking);
+    run(ex, map, 50);
+    assert.equal(offer.phase, ok ? OFFER_PHASES.accepted : OFFER_PHASES.declined);
+    assert.equal(markOf(ex, npc), ok ? 'coin' : 'refuse');
+  }
+});
+
+test('近づいている途中の NPC にプレイヤーが見せると、近づきが取り除かれ、その NPC への asking のオファーになる', () => {
+  const ex = createCoinExchange();
+  const map = openMap();
+  const player = fighter(0, 100, 56, 'left');
+  const npc = fighter(1, 80, 56);
+  considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false });
+  assert.equal(ex.offers[0].phase, OFFER_PHASES.approach);
+  const offer = showCoin(ex, [player, npc], player, { autoAnswer: true });
+  assert.notEqual(offer, null);
+  assert.equal(ex.offers.length, 1);
+  assert.equal(offer.from, player);
+  assert.equal(offer.to, npc);
+  assert.equal(offer.phase, OFFER_PHASES.asking);
+  run(ex, map, COIN.decideMs);
+  assert.equal(offer.phase, OFFER_PHASES.accepted);
+});
+
+/**
+ * 検証用の壁の地図（12列×6行、列8が置き物の壁。test/npcWander.test.js の wallMap と同じ形）。
+ * @returns {Readonly<object>} 地図
+ */
+function wallMap() {
+  return parseTownMap([
+    ',,,,,,,,u,,,',
+    ',,,,,,,,u,,,',
+    ',,,,,,,,u,,,',
+    ',,,,,@,,u,,,',
+    ',,,,,,,,u,,,',
+    ',,,,,,,,u,,,',
+  ]);
+}
+
+test('近づけない（壁の向こう）ときは approachMaxMs の後にオファーが無くなり、組にしばらく見せない時間が付く', () => {
+  const ex = createCoinExchange();
+  const map = wallMap();
+  const npc = fighter(1, 100, 56);
+  const player = fighter(0, 150, 56);
+  assert.equal(considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false }), true);
+  const offer = ex.offers[0];
+  run(ex, map, COIN.approachMaxMs - 50);
+  assert.equal(ex.offers.length, 1);
+  assert.equal(offer.phase, OFFER_PHASES.approach);
+  run(ex, map, 100);
+  assert.equal(ex.offers.length, 0);
+  assert.equal(isEngaged(ex, npc), false);
+  assert.equal(considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false }), false);
+});
+
+test('同じ種の乱数で同じ人たちに considerChallenge と stepExchange を同じ回数呼ぶと、オファーの並びが同じになる', () => {
+  /**
+   * 同じ種で一定回数回し、オファーの並び（from の番号・to の番号・phase）を集める。
+   * @param {number} seed 乱数の種
+   * @returns {Array<Array<string>>} ティックごとのオファーの並び
+   */
+  function trace(seed) {
+    const ex = createCoinExchange();
+    const map = openMap();
+    const rng = createRng(seed);
+    const people = [fighter(0, 100, 56), fighter(1, 60, 56), fighter(2, 140, 56), fighter(3, 80, 40)];
+    const rows = [];
+    for (let i = 0; i < 300; i += 1) {
+      for (const a of people) {
+        for (const b of people) {
+          considerChallenge(ex, a, b, rng, 2000, { autoAnswer: true });
+        }
+      }
+      stepExchange(ex, map, 50);
+      rows.push(ex.offers.map((o) => `${o.from.id}>${o.to.id}:${o.phase}`));
+    }
+    return rows;
+  }
+  const first = trace(7);
+  assert.ok(first.some((r) => r.length > 0));
+  assert.deepEqual(trace(7), first);
 });

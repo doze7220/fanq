@@ -4,6 +4,7 @@
  */
 import { COIN } from '../tuning.js';
 import { faceToward } from './people.js';
+import { stepApproach } from './npcApproach.js';
 
 // このファイルはプレイヤーを知らない。見せられた人が自分で答えを決めるか（NPC）、答えを待つか（プレイヤー）は、
 // オファーの autoAnswer で決まる。NPC 同士のやり取りにも同じ形で使える。
@@ -280,4 +281,97 @@ export function endFight(ex, offer, winner) {
   }
   removeOffer(ex, offer);
   setCooldown(ex, offer.from, offer.to, COIN.rematchCooldownMs);
+}
+
+/**
+ * challenger が target に近づき始める（approach のオファーを足す）。
+ * approach の間は from（challenger）だけがやり取りの途中で、to（target）は途中にならない。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} challenger 見せてくる人（from）
+ * @param {Fighter} target 見せられる人（to）
+ * @param {{autoAnswer: boolean}} options autoAnswer: 見せられた人が自分で決めるか
+ * @returns {Offer} 足したオファー
+ */
+export function startApproach(ex, challenger, target, { autoAnswer }) {
+  const offer = {
+    from: challenger,
+    to: target,
+    phase: OFFER_PHASES.approach,
+    leftMs: 0,
+    autoAnswer,
+    approachMs: 0,
+  };
+  ex.offers.push(offer);
+  return offer;
+}
+
+/**
+ * challenger が target にコインを見せに行くかを判断する。次をすべて満たすときだけ乱数を1回引き
+ * （rng.next() < COIN.challengePerSec × dt / 1000）、真なら startApproach を呼ぶ。満たさないときは乱数を引かない。
+ * 条件: 別の人・どちらもやり取りの途中でない・target に近づいている人がいない・challenger が canAcceptFight・
+ * target が hasCoin・距離が COIN.noticeDots 以内・二人の組にしばらく見せない時間が残っていない。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} challenger 見せてくる人
+ * @param {Fighter} target 見せられる人
+ * @param {{next: function(): number}} rng 乱数（rng.js の createRng の戻り値）
+ * @param {number} dt 経過時間（ミリ秒）
+ * @param {{autoAnswer: boolean}} options autoAnswer: 見せられた人が自分で決めるか
+ * @returns {boolean} 近づき始めたら真
+ */
+export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer }) {
+  if (challenger === target) return false;
+  if (isEngaged(ex, challenger) || isEngaged(ex, target)) return false;
+  if (ex.offers.some((o) => o.phase === OFFER_PHASES.approach && o.to === target)) return false;
+  if (!canAcceptFight(challenger) || !hasCoin(target)) return false;
+  if (Math.hypot(target.x - challenger.x, target.y - challenger.y) > COIN.noticeDots) return false;
+  const cooling = ex.cooldowns.some((c) => (c.aId === challenger.id && c.bId === target.id)
+    || (c.aId === target.id && c.bId === challenger.id));
+  if (cooling) return false;
+  if (!(rng.next() < COIN.challengePerSec * dt / 1000)) return false;
+  startApproach(ex, challenger, target, { autoAnswer });
+  return true;
+}
+
+/**
+ * やり取りを1ティック分進める。順番: (1) しばらく見せない時間を dt ずつ減らし、0 以下を取り除く →
+ * (2) オファーを順に進める（approach の近づき・asking の待ち時間と答え・declined の印の時間。accepted・fighting は進めない）。
+ * 取り除くオファーは、配列を回した後にまとめて取り除く（回している途中で配列を詰めない）。
+ * 近づきがあきらめられたとき・断られたとき（時間切れを含む）は組にしばらく見せない時間を付ける（declineOffer・setCooldown）。
+ * そのティックに phase が変わったオファーは、同じティックでは続きを進めない。
+ * @param {CoinExchange} ex 状態
+ * @param {object} map 街の地図（stepApproach に渡す）
+ * @param {number} dt 経過時間（ミリ秒）
+ * @returns {void}
+ */
+export function stepExchange(ex, map, dt) {
+  for (const c of ex.cooldowns) c.leftMs -= dt;
+  ex.cooldowns = ex.cooldowns.filter((c) => c.leftMs > 0);
+
+  const removed = [];
+  for (const offer of ex.offers) {
+    if (offer.phase === OFFER_PHASES.approach) {
+      offer.approachMs += dt;
+      if (isEngaged(ex, offer.to) || !hasCoin(offer.to) || offer.approachMs > COIN.approachMaxMs) {
+        removed.push(offer);
+        setCooldown(ex, offer.from, offer.to, COIN.refuseCooldownMs);
+      } else if (stepApproach(map, offer.from, offer.to, dt)) {
+        faceToward(offer.from, offer.to.x);
+        offer.phase = OFFER_PHASES.asking;
+        offer.leftMs = offer.autoAnswer ? COIN.decideMs : COIN.answerMs;
+      }
+    } else if (offer.phase === OFFER_PHASES.asking) {
+      offer.leftMs -= dt;
+      if (offer.leftMs <= 0) {
+        if (offer.autoAnswer && canAcceptFight(offer.to) && hasCoin(offer.from)) {
+          offer.phase = OFFER_PHASES.accepted;
+        } else {
+          declineOffer(ex, offer);
+        }
+      }
+    } else if (offer.phase === OFFER_PHASES.declined) {
+      offer.leftMs -= dt;
+      if (offer.leftMs <= 0) removed.push(offer);
+    }
+  }
+  for (const offer of removed) removeOffer(ex, offer);
 }
