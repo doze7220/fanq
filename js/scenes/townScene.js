@@ -40,10 +40,13 @@ import { PoseGalleryScene } from './poseGalleryScene.js';
 /** 画面の背景を塗る色（街の外・描き残しの下地）。 */
 const BACKDROP_COLOR = '#000';
 
-/** 街のシーン。街の状態を読んで描き、キー入力を歩く向きとコイン・食べる・寝るの操作にして街を進め、戦闘へつなぎ、プレイヤーがいない間の暗転（早回し）を呼ぶ。 */
+/**
+ * 街のシーン。街の状態を読んで描き、キー入力を歩く向きとコイン・食べる・寝るの操作にして街を進め、戦闘へつなぎ、プレイヤーがいない間の暗転（早回し）を呼ぶ。
+ * また Enter でランキング画面を積み、カメラから求めた画面に映る範囲を街のルールに渡す。
+ */
 export class TownScene extends Scene {
   /**
-   * 街の状態と、街・人・頭上の印の描画の部品を作る（焼き付けは Engine.start の後のここで作る）。
+   * 街の状態と、街・人・頭上の印・1位の表示（TopRankBanner）の描画の部品を作る（焼き付けは Engine.start の後のここで作る）。
    * @returns {void}
    */
   init() {
@@ -66,7 +69,7 @@ export class TownScene extends Scene {
   }
 
   /**
-   * 画面の左上のカメラの位置を、プレイヤーを追う形で求める（update の view と draw が同じ値を使う）。
+   * 画面の左上のカメラの位置を、プレイヤーを追う形で求める（update の view と draw が同じ求め方を使う。update は stepTown でプレイヤーが動く前、draw は動いた後に呼ぶので、値は違いうる）。
    * @returns {{ x: number, y: number }} 街のドットでの画面の左上
    */
   cameraPosition() {

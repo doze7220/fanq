@@ -124,7 +124,7 @@ function staminaBarY() {
  * @returns {number} 所持コインの文字の上端の y
  */
 function coinTextY() {
-  return staminaBarY() +TOWN_HUD.staminaBarHeight + TOWN_HUD.barGap;
+  return staminaBarY() + TOWN_HUD.staminaBarHeight + TOWN_HUD.barGap;
 }
 
 /**

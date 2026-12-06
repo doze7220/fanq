@@ -6,7 +6,7 @@ import { createRanking, recordFight, rankOf, rankCount, rankingEntries } from '.
 /**
  * 試験用の人を作る。
  * @param {number} id 人の番号
- * @param {number} total ステータスの合計（最大HPに全部入れる）
+ * @param {number} total ステータスの合計（攻撃力・最大スタミナを10ずつにし、残りを最大HPに入れる）
  * @returns {{ id: number, stats: { maxHp: number, power: number, maxStamina: number } }} 人
  */
 function person(id, total) {

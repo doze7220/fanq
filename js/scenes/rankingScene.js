@@ -39,10 +39,11 @@ export class RankingScene extends Scene {
     const byId = new Map(people.map((person) => [person.id, person]));
     const rows = rankingEntries(ranking).map((entry) => {
       const person = byId.get(entry.id);
+      const isPlayer = entry.id === player.id;
       return {
         rank: entry.rank,
-        name: entry.id === player.id ? null : (person?.name ?? null),
-        isPlayer: entry.id === player.id,
+        name: isPlayer ? null : (person?.name ?? null),
+        isPlayer,
         wins: entry.wins,
         losses: entry.losses,
         coins: person?.coins ?? 0,

@@ -67,7 +67,10 @@ for (const [label, fi, ti] of [
   test(`settleFight (${label}): 勝つとコイン +1・負けると −1、オファーが取り除かれ、組にしばらく見せない時間が付く`, () => {
     for (const winner of [0, 1]) {
       const { town, from, to, offer } = townWithFight(fi, ti);
-      settleFight(town, offer, [from, to], outcomeOf(winner, [5, 5], [3, 3]));
+      const outcome = outcomeOf(winner, [5, 6], [3, 4]);
+      settleFight(town, offer, [from, to], outcome);
+      assert.deepEqual([from.hp, to.hp], [outcome.fighters[0].hp, outcome.fighters[1].hp]);
+      assert.deepEqual([from.stamina, to.stamina], [outcome.fighters[0].stamina, outcome.fighters[1].stamina]);
       const [w, l] = winner === 0 ? [from, to] : [to, from];
       assert.equal(w.coins, COIN.startCoins + 1);
       assert.equal(l.coins, COIN.startCoins - 1);

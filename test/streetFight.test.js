@@ -248,6 +248,10 @@ test('戦っている二人は、確率が必ず当たる条件でも、ほか�
     other.x = 110;
     other.y = 60;
     if (!fighting) town.exchange.offers.length = 0;
+    else {
+      startStreetFights(town, WHOLE_VIEW);
+      assert.equal(offer.phase, OFFER_PHASES.fighting, 'オファーが fighting になっていない');
+    }
     return { town, from, to, other, offer };
   };
   const { town, from, to, other, offer } = setup(true);
