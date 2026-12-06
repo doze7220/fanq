@@ -1,11 +1,11 @@
 /**
- * 責務: 街のシーン。ルールの街の状態を描き、キー入力を歩く向きとコイン・食べる・寝るの操作に置き換えて進め、
- * 戦闘へのつなぎと、プレイヤーがいない間の暗転（早回し）を呼ぶ。状態は街の状態への参照と描画の部品だけ。
+ * 責務: 街のシーン。ルールの街の状態を描き、キー入力を歩く向き・コイン・食べる・寝るの操作とランキング画面を積む操作に置き換え、
+ * 画面に映る範囲を街のルールに渡して進め、戦闘へのつなぎと、いない間の暗転（早回し）を呼ぶ。状態は街の状態への参照と描画の部品だけ。
  */
 import { Engine, Scene } from 'oz';
 import { SCREEN, VIEW } from '../tuning.js';
 import { LAYERS } from '../names.js';
-import { moveInput, DEBUG_KEYS, COIN_KEYS, LIVING_KEYS } from '../keymap.js';
+import { moveInput, DEBUG_KEYS, COIN_KEYS, LIVING_KEYS, RANKING_KEYS } from '../keymap.js';
 import {
   createTown,
   stepTown,
@@ -16,6 +16,8 @@ import {
   endPlayerFight,
 } from '../rules/town.js';
 import { markOf, askedBy } from '../rules/coinExchange.js';
+import { rankOf, rankCount } from '../rules/ranking.js';
+import { streetFighters } from '../rules/streetFight.js';
 import { isAway, placeStatus } from '../rules/living.js';
 import { periodOf, clockReading } from '../rules/clock.js';
 import { fastForwardWhileAway } from '../rules/fastForward.js';
@@ -26,10 +28,13 @@ import { TownPainter } from '../view/townView.js';
 import { PersonPainter } from '../view/personView.js';
 import { CoinMarkPainter } from '../view/coinMarkView.js';
 import { drawDayTint } from '../view/dayTint.js';
-import { drawTownHud, drawCoinAnswerHint, drawClock, drawPlaceHint } from '../view/townHud.js';
+import { drawStreetFighter } from '../view/streetFightView.js';
+import { TopRankBanner } from '../view/topRankBanner.js';
+import { drawTownHud, drawRank, drawCoinAnswerHint, drawClock, drawPlaceHint } from '../view/townHud.js';
 import { BattleScene } from './battleScene.js';
 import { transitionToBattle, transitionToTown } from './fadeTransition.js';
 import { AWAY_MESSAGES, blackoutWhileAway, darkAwayScene } from './awayBlackout.js';
+import { RankingScene } from './rankingScene.js';
 import { PoseGalleryScene } from './poseGalleryScene.js';
 
 /** 画面の背景を塗る色（街の外・描き残しの下地）。 */
@@ -49,6 +54,31 @@ export class TownScene extends Scene {
       ['idle', 'walk'],
     );
     this.coinMarkPainter = new CoinMarkPainter();
+    this.topRankBanner = new TopRankBanner(this.playerRank());
+  }
+
+  /**
+   * プレイヤーの今の順位（1 始まり）を読む。
+   * @returns {number} 順位
+   */
+  playerRank() {
+    return rankOf(this.town.ranking, this.town.player.id);
+  }
+
+  /**
+   * 画面の左上のカメラの位置を、プレイヤーを追う形で求める（update の view と draw が同じ値を使う）。
+   * @returns {{ x: number, y: number }} 街のドットでの画面の左上
+   */
+  cameraPosition() {
+    const { map, player } = this.town;
+    return cameraOrigin({
+      targetX: player.x,
+      targetY: player.y,
+      viewW: VIEW.dotsW,
+      viewH: VIEW.dotsH,
+      worldW: map.widthDots,
+      worldH: map.heightDots,
+    });
   }
 
   /**
@@ -57,6 +87,8 @@ export class TownScene extends Scene {
    * いれば、押されている歩きのキーを歩く向きにして街を1ティック進め、二人がコインを出していたら
    * 戦闘のシーンを作って暗転のつなぎに渡す。結果は街のルールに渡し、プレイヤーがいなければ（HP が0）
    * 暗いまま渡す暗転で、いればふつうの明けるつなぎで街へ戻る。
+   * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
+   * 進めた後に1位の表示の部品へ今の順位を渡す。
    * 呼ぶ場所は update の中だけ（シーンの操作を含むため）。
    * @param {number} dt 経過時間（ミリ秒）
    * @returns {void}
@@ -66,8 +98,11 @@ export class TownScene extends Scene {
       blackoutWhileAway(this.awayView());
       return;
     }
-    stepTown(this.town, moveInput((code) => Engine.isKeyDown(code)), dt);
+    const cam = this.cameraPosition();
+    const view = { x: cam.x, y: cam.y, w: VIEW.dotsW, h: VIEW.dotsH };
+    stepTown(this.town, moveInput((code) => Engine.isKeyDown(code)), dt, view);
     const fight = beginPlayerFight(this.town);
+    this.topRankBanner.update(this.playerRank(), dt);
     if (fight !== null) {
       transitionToBattle(
         new BattleScene({
@@ -99,6 +134,8 @@ export class TownScene extends Scene {
    * Z（食べる・寝る・受ける・コインを見せる）は playerAct、X・C は見せる、V は断るの操作を街のルールに渡す
    * （押した瞬間を取りこぼさないためここで受ける。Z は見せるのキーにも含まれるので先に見る）。
    * 食べる・寝るでプレイヤーがいなくなっても、暗転は積まず次の update の先頭で積む。
+   * Enter（RANKING_KEYS.toggle）はプレイヤーがいるときだけランキング画面を積む（街のシーンが最前面のときだけここに届く。
+   * 食べる・寝るでいなくなった直後は開かない）。閉じるのはランキング画面側。
    * 開発モードのときだけ、一覧のキーで人の絵の一覧のシーンを積む。
    * @param {string} code KeyboardEvent.code
    * @returns {void}
@@ -107,31 +144,27 @@ export class TownScene extends Scene {
     if (LIVING_KEYS.act.includes(code)) playerAct(this.town);
     else if (COIN_KEYS.present.includes(code)) playerPresentCoin(this.town);
     else if (COIN_KEYS.refuse.includes(code)) playerRefuseCoin(this.town);
+    else if (RANKING_KEYS.toggle.includes(code) && !isAway(this.town.player)) {
+      Engine.pushScene(new RankingScene(this.town));
+    }
     if (Engine.debug && code === DEBUG_KEYS.poseGallery) Engine.pushScene(new PoseGalleryScene());
   }
 
   /**
-   * 主レイヤーに、床 → 立て看板（足元の y の順。いない人は除く）→ 屋根 → 頭上の印 → 時間帯の色合い → 表示（HP・時刻）→
-   * 案内（コインを見せられていれば受ける／断る、そうでなく入口にいれば入口の案内）の順で描く。状態は変えない。
+   * 主レイヤーに、床 → 立て看板（足元の y の順。いない人は除く）→ 屋根 → 頭上の印（街の上で戦っている人はコインの代わりに HP バーと火花）→ 時間帯の色合い →
+   * 表示（HP・順位・時刻）→ 案内（コインを見せられていれば受ける／断る、そうでなく入口にいれば入口の案内）→ 1位の表示の順で描く。状態は変えない。
    * @param {CanvasRenderingContext2D} ctx 論理座標で描ける描画コンテキスト
    * @param {string} layer 描画対象のレイヤー名
    * @returns {void}
    */
   draw(ctx, layer) {
     if (layer !== LAYERS.main) return;
-    const { map, player } = this.town;
+    const { player } = this.town;
     const people = this.town.people.filter((person) => !isAway(person));
     const period = periodOf(this.town.clock);
     ctx.fillStyle = BACKDROP_COLOR;
     ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
-    const cam = cameraOrigin({
-      targetX: player.x,
-      targetY: player.y,
-      viewW: VIEW.dotsW,
-      viewH: VIEW.dotsH,
-      worldW: map.widthDots,
-      worldH: map.heightDots,
-    });
+    const cam = this.cameraPosition();
     this.townPainter.drawFloor(ctx, cam);
     const personBillboards = people.map((person) => ({
       footY: person.y,
@@ -140,13 +173,20 @@ export class TownScene extends Scene {
     }));
     drawInDepthOrder(ctx, [...this.townPainter.billboards, ...personBillboards], cam);
     this.townPainter.drawRoofs(ctx, cam);
+    const fighting = new Map(streetFighters(this.town).map((entry) => [entry.person, entry]));
     for (const person of people) {
+      const entry = fighting.get(person);
+      if (entry !== undefined) {
+        drawStreetFighter(ctx, person, entry.fighter, entry.nowMs, cam);
+        continue;
+      }
       const mark = markOf(this.town.exchange, person);
       if (mark === 'coin') this.coinMarkPainter.drawCoin(ctx, person, cam);
       else if (mark === 'refuse') this.coinMarkPainter.drawRefuse(ctx, person, cam);
     }
     drawDayTint(ctx, period);
     drawTownHud(ctx, player);
+    drawRank(ctx, this.playerRank(), rankCount(this.town.ranking));
     drawClock(ctx, clockReading(this.town.clock), period);
     if (askedBy(this.town.exchange, player) !== null) {
       drawCoinAnswerHint(ctx);
@@ -154,6 +194,7 @@ export class TownScene extends Scene {
       const place = placeStatus(this.town, player);
       if (place !== null) drawPlaceHint(ctx, place.place, place.status);
     }
+    this.topRankBanner.draw(ctx);
   }
 
   /**
