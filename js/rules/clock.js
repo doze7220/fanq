@@ -1,0 +1,134 @@
+/**
+ * 責務: ゲーム内の時刻（0日目の 0:00 からの経過）の状態と進め方、時刻の読み（日・時・分）、時間帯と時間帯の区切りの判定。
+ * 時刻と時間帯はここだけで求める（シーン・描画・NPC の予定・暮らしで数え直さない）。
+ */
+import { CLOCK } from '../tuning.js';
+
+/*
+ * 【時間帯を足すときの書き足す所】
+ *  - js/rules/clock.js の PERIODS・PERIOD_ORDER
+ *  - js/tuning.js の CLOCK.periodStartHours・DAY_TINT
+ *  - js/view/townHud.js の PERIOD_LABELS
+ *  - js/rules/living.js の DINER_OPEN_PERIODS
+ *  - js/rules/npcRoutine.js の routineGoal
+ */
+
+/**
+ * 時間帯の値。CLOCK.periodStartHours・DAY_TINT の鍵と同じ。
+ * @type {{ morning: 'morning', noon: 'noon', evening: 'evening', night: 'night' }}
+ */
+export const PERIODS = Object.freeze({
+  morning: 'morning',
+  noon: 'noon',
+  evening: 'evening',
+  night: 'night',
+});
+
+/**
+ * 一日の中での時間帯の並び。朝を先頭にする（periodStamp が頼る）。
+ * @type {readonly string[]}
+ */
+const PERIOD_ORDER = Object.freeze([PERIODS.morning, PERIODS.noon, PERIODS.evening, PERIODS.night]);
+
+/**
+ * ゲーム内の1時間の長さ（実時間のミリ秒）。ゲーム内の時刻を1時間進めるは ms に HOUR_MS を足すこと。
+ * @type {number}
+ */
+export const HOUR_MS = CLOCK.dayMs / 24;
+
+/**
+ * ゲーム内の時刻。
+ * @typedef {Object} Clock
+ * @property {number} ms 0日目の 0:00 からの経過（ミリ秒）
+ */
+
+/**
+ * 時刻を作る。
+ * @param {number} [startHour] 始まりの時（0〜23）。省略すると CLOCK.startHour
+ * @returns {Clock} 0日目の startHour 時ちょうどの時刻
+ */
+export function createClock(startHour = CLOCK.startHour) {
+  return { ms: startHour * HOUR_MS };
+}
+
+/**
+ * 時刻を進める。呼ぶのは town.js の stepTown の先頭だけ。
+ * @param {Clock} clock 時刻（書き換える）
+ * @param {number} dt 経過時間（ミリ秒）
+ * @returns {void}
+ */
+export function advanceClock(clock, dt) {
+  clock.ms += dt;
+}
+
+/**
+ * ゲーム内の時間（時間）を ms に直す。
+ * @param {number} hours ゲーム内の時間（時間）
+ * @returns {number} ミリ秒
+ */
+export function hoursToMs(hours) {
+  return hours * HOUR_MS;
+}
+
+/**
+ * 一日の中の経過（ミリ秒）を返す。
+ * @param {Clock} clock 時刻
+ * @returns {number} 0 以上 CLOCK.dayMs 未満
+ */
+function msOfDayOf(clock) {
+  return clock.ms - Math.floor(clock.ms / CLOCK.dayMs) * CLOCK.dayMs;
+}
+
+/**
+ * 時刻の読み（日・時・分）を返す。丸め（10分刻みなど）は表示の側で行う。
+ * @param {Clock} clock 時刻
+ * @returns {{ day: number, hour: number, minute: number }} 日（0始まり）・時（0〜23）・分（0〜59）
+ */
+export function clockReading(clock) {
+  const day = Math.floor(clock.ms / CLOCK.dayMs);
+  const msOfDay = clock.ms - day * CLOCK.dayMs;
+  const hour = Math.floor(msOfDay / HOUR_MS);
+  const minute = Math.floor((msOfDay - hour * HOUR_MS) / (HOUR_MS / 60));
+  return { day, hour, minute };
+}
+
+/**
+ * 時刻の時間帯を返す。ちょうど区切りの時刻は新しい時間帯（11:00 ちょうどは昼）。夜は日をまたぐ。
+ * @param {Clock} clock 時刻
+ * @returns {string} PERIODS の値
+ */
+export function periodOf(clock) {
+  const msOfDay = msOfDayOf(clock);
+  const starts = CLOCK.periodStartHours;
+  if (msOfDay >= starts.night * HOUR_MS || msOfDay < starts.morning * HOUR_MS) return PERIODS.night;
+  let result = PERIODS.morning;
+  for (const period of PERIOD_ORDER) {
+    if (period === PERIODS.night) continue;
+    if (starts[period] * HOUR_MS <= msOfDay) result = period;
+  }
+  return result;
+}
+
+/**
+ * 時間帯1回ごとに違う番号を返す。夜は 20:00〜翌6:00 を1つとして数える。
+ * 一日の区切りを朝の始まりにずらして数えるので、日をまたぐ夜が1つの番号になる。
+ * PERIOD_ORDER の先頭が朝であることに頼る。
+ * @param {Clock} clock 時刻
+ * @returns {number} 整数
+ */
+export function periodStamp(clock) {
+  const shifted = clock.ms - CLOCK.periodStartHours.morning * HOUR_MS;
+  const logicalDay = Math.floor(shifted / CLOCK.dayMs);
+  return logicalDay * PERIOD_ORDER.length + PERIOD_ORDER.indexOf(periodOf(clock));
+}
+
+/**
+ * 次の朝の始まりの時刻を返す。0時より前なら翌日の朝の始まり、0時を過ぎていればその日の朝の始まり。
+ * @param {Clock} clock 時刻
+ * @returns {number} 次の朝の始まりの ms
+ */
+export function nextMorningMs(clock) {
+  const dayStart = Math.floor(clock.ms / CLOCK.dayMs) * CLOCK.dayMs;
+  const morning = dayStart + CLOCK.periodStartHours.morning * HOUR_MS;
+  return morning > clock.ms ? morning : morning + CLOCK.dayMs;
+}
