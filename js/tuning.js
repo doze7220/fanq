@@ -185,23 +185,6 @@ export const PUNCH = Object.freeze({
 });
 
 /**
- * 開発モード（?debug）のオート連打の数値。キーを押しっぱなしにすると決まった速さで連打したことになる。開発モードのときだけ使う。
- * perSec の鍵は js/keymap.js の BATTLE_KEYS の z・x・c と同じ。
- * @type {{ perSec: { z: number, x: number, c: number } }}
- */
-export const DEV_MASH = Object.freeze({
-  /** キーごとのオート連打の秒間の回数。z が一番速く、x、c の順に遅い。 */
-  perSec: Object.freeze({
-    /** Z の秒間の回数。 */
-    z: 8,
-    /** X の秒間の回数。 */
-    x: 5,
-    /** C の秒間の回数。 */
-    c: 3,
-  }),
-});
-
-/**
  * プレイヤーの戦うステータス（決まった値）。js/rules/fighterStats.js の playerStats が写す。
  * @type {{ maxHp: number, power: number }}
  */

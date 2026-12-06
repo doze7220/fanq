@@ -37,7 +37,7 @@ export class DevBattleScene extends BattleScene {
 
   /**
    * 決着の後に再戦のキーが押されたら、同じ戦績を渡して新しい相手の戦闘に替える。
-   * 始めに親の onKeyDown を呼ぶ（呼ばないと戦闘中の Z の押した瞬間が数えられない）。
+   * 始めに親の onKeyDown を呼ぶ（呼ばないと戦闘中の Z・X の押した瞬間がパンチにならない）。
    * @param {string} code KeyboardEvent.code
    * @returns {void}
    */

@@ -19,19 +19,15 @@ export const MOVE_KEYS = Object.freeze({
 });
 
 /**
- * 戦闘の操作ごとのキー（KeyboardEvent.code）。配列なので後で別のキーを足せる。
- * 鍵 z・x・c は js/tuning.js の DEV_MASH.perSec の鍵と同じ。
- * @type {{ z: string[], x: string[], c: string[], guard: string[] }}
+ * 戦闘のパンチのキー（KeyboardEvent.code）。配列なので後で別のキーを足せる。
+ * 歩くのは MOVE_KEYS の左右（moveInput の x）。鍵は js/rules/fighter.js の PUNCH_KINDS の値と同じ。
+ * @type {{ jab: string[], straight: string[] }}
  */
 export const BATTLE_KEYS = Object.freeze({
-  /** Z のキー。戦闘では殴る（押した瞬間の回数を数える）。街ではコインを見せる・受ける。 */
-  z: Object.freeze(['KeyZ']),
-  /** X のキー。戦闘では開発モードのオート連打だけ。街ではコインを見せる・受ける。 */
-  x: Object.freeze(['KeyX']),
-  /** C のキー。戦闘では開発モードのオート連打だけ。街ではコインを見せる・受ける。 */
-  c: Object.freeze(['KeyC']),
-  /** ガードのキー。押している間ガードする。 */
-  guard: Object.freeze(['KeyV']),
+  /** ジャブのキー（Z）。 */
+  jab: Object.freeze(['KeyZ']),
+  /** ストレートのキー（X）。 */
+  straight: Object.freeze(['KeyX']),
 });
 
 /**
@@ -59,43 +55,27 @@ export function moveInput(isDown) {
 }
 
 /**
- * 戦闘のキーの押下から、各操作のキーを押しているかを求める。押しているかだけを返し、
- * 同時押しの優先（Z と V ならガード）は js/rules/fighter.js が決める（ここでは決めない）。
- * @param {function(string): boolean} isDown キーコードを受け取り、押されていれば真を返す関数
- * @returns {{ z: boolean, x: boolean, c: boolean, guard: boolean }} 各操作のキーを押しているか
- */
-export function battleKeysHeld(isDown) {
-  const any = (codes) => codes.some((code) => isDown(code));
-  return {
-    z: any(BATTLE_KEYS.z),
-    x: any(BATTLE_KEYS.x),
-    c: any(BATTLE_KEYS.c),
-    guard: any(BATTLE_KEYS.guard),
-  };
-}
-
-/**
- * 押した瞬間を数えるキー（z・x・c）の名前を求める。
+ * 押した瞬間にパンチになるキーの、パンチの種類を求める。
  * @param {string} code KeyboardEvent.code
- * @returns {?('z'|'x'|'c')} BATTLE_KEYS の z・x・c のどれかのキーならその名前、ほかは null
+ * @returns {?('jab'|'straight')} BATTLE_KEYS の jab・straight のどちらかのキーならその名前、ほかは null
  */
-export function battleMashKey(code) {
-  for (const key of ['z', 'x', 'c']) {
-    if (BATTLE_KEYS[key].includes(code)) return key;
+export function battlePunchKey(code) {
+  for (const kind of ['jab', 'straight']) {
+    if (BATTLE_KEYS[kind].includes(code)) return kind;
   }
   return null;
 }
 
 /**
- * 街のコインの操作のキー。戦闘と同じキー（BATTLE_KEYS から作る）。
+ * 街のコインの操作のキー。戦闘のキーとは別に自前の値で持つ。
  * present は見せる・受ける、refuse は断る。
  * @type {{ present: string[], refuse: string[] }}
  */
 export const COIN_KEYS = Object.freeze({
   /** コインを見せる・受けるキー（Z・X・C）。 */
-  present: Object.freeze([...BATTLE_KEYS.z, ...BATTLE_KEYS.x, ...BATTLE_KEYS.c]),
+  present: Object.freeze(['KeyZ', 'KeyX', 'KeyC']),
   /** コインを断るキー（V）。 */
-  refuse: BATTLE_KEYS.guard,
+  refuse: Object.freeze(['KeyV']),
 });
 
 /**
@@ -115,6 +95,6 @@ export const RANKING_KEYS = Object.freeze({
  * @type {{ act: string[] }}
  */
 export const LIVING_KEYS = Object.freeze({
-  /** 食べる・寝るのキー（Z。BATTLE_KEYS から作る）。 */
-  act: BATTLE_KEYS.z,
+  /** 食べる・寝るのキー（Z）。 */
+  act: Object.freeze(['KeyZ']),
 });
