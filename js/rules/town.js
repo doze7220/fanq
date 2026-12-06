@@ -1,12 +1,22 @@
 /**
- * 責務: 街の状態（地図・乱数・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーのコインの操作の受け付けと、戦闘の材料の取り出し・結果の受け取り。
- * 描画・入力・oz に依存せず、歩きは people.js、NPC のうろつきは npcWander.js、乱数は rng.js、コインのやり取りは coinExchange.js に任せる。
+ * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・結果の受け取り。
+ * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js に任せる。
  */
 import { COIN, NPC, PERSON } from '../tuning.js';
 import { createRng, nextSeed } from './rng.js';
 import { TOWN_MAP } from './townMap.js';
 import { createPerson, walkPerson } from './people.js';
-import { createWander, updateWander, stopWander, standCandidates } from './npcWander.js';
+import { createWander, standCandidates } from './npcWander.js';
+import { createClock, advanceClock } from './clock.js';
+import {
+  equipLiving,
+  isAway,
+  regenStamina,
+  usePlace,
+  knockOut,
+  returnDuePeople,
+} from './living.js';
+import { equipRoutine, stepRoutine, holdRoutine, forgetPath, resetRoutine } from './npcRoutine.js';
 import { playerStats, rollNpcStats } from './fighterStats.js';
 import { rollNpcStyle } from './npcFighting.js';
 import {
@@ -31,7 +41,10 @@ import {
  *   stamina: number,
  *   coins: number,
  *   style?: import('./npcFighting.js').NpcStyle,
- *   wander?: import('./npcWander.js').Wander
+ *   wander?: import('./npcWander.js').Wander,
+ *   away: (import('./living.js').AwayState|null),
+ *   lastAteStamp: (number|null),
+ *   errand?: (import('./npcRoutine.js').Errand|null)
  * }} TownPerson
  */
 
@@ -51,6 +64,7 @@ import {
  * @property {TownPerson} player プレイヤー（people[0] と同じオブジェクト。id 0・look 0）
  * @property {{ x: number, y: number }[]} candidates NPC の行き先の候補（standCandidates の結果。作るときに1回だけ求める）
  * @property {import('./coinExchange.js').CoinExchange} exchange コインのやり取りの状態
+ * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown だけ）
  */
 
 /**
@@ -90,17 +104,23 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
       equipFighter(person, rollNpcStats(rng));
       person.style = rollNpcStyle(rng);
     }
+    equipLiving(person);
+    if (person !== player) equipRoutine(person);
   }
-  return { map, rng, people, player, candidates, exchange: createCoinExchange() };
+  return { map, rng, people, player, candidates, exchange: createCoinExchange(), clock: createClock() };
 }
 
 /**
- * 街を1ティック進める。順番は変えない（1 → 4）。
- * 1 プレイヤーを歩かせる（やり取りの途中でも歩ける）。
- * 2 NPC を進める（近づいている途中は何もしない＝3で歩く、やり取りの途中は stopWander、それ以外は updateWander）。
- * 3 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。
- * 4 NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
- * 順番の理由：近づく NPC を 2 と 3 で2回歩かせない。4 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
+ * 街を1ティック進める。順番は変えない（1 → 7）。
+ * 1 advanceClock（時刻を進めるのはここだけ）。
+ * 2 returnDuePeople で戻る時刻になった人を戻し、戻った NPC に resetRoutine。
+ * 3 全員（いない人も）に regenStamina。
+ * 4 プレイヤーを歩かせる（いなければ歩かせない。やり取りの途中でも歩ける）。
+ * 5 NPC ごとに：いない人は飛ばす／近づいている途中は forgetPath だけ（歩きは 6 の近づき）／やり取りの途中は holdRoutine／それ以外は stepRoutine。
+ * 6 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。
+ * 7 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
+ * 順番の理由：時刻を先に進めて、戻る時刻ちょうどのティックで戻す（早回しの最後の刻みが戻る時刻ちょうどに着く）。戻った人もそのティックからふだんどおり動く。
+ * 近づく NPC を 5 と 6 で2回歩かせない。7 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ x: number, y: number }} input 歩く向き（各 -1・0・1。keymap.js の moveInput の結果）
  * @param {number} dt 経過時間（ミリ秒）
@@ -108,42 +128,78 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
  */
 export function stepTown(town, input, dt) {
   const ex = town.exchange;
-  walkPerson(town.map, town.player, input.x, input.y, PERSON.walkSpeed, dt);
+  advanceClock(town.clock, dt);
+  for (const person of returnDuePeople(town)) {
+    if (person !== town.player) resetRoutine(person);
+  }
+  for (const person of town.people) regenStamina(person, dt);
+  if (!isAway(town.player)) {
+    walkPerson(town.map, town.player, input.x, input.y, PERSON.walkSpeed, dt);
+  }
   for (const person of town.people) {
-    if (person === town.player) continue;
-    if (approachingTo(ex, person) !== null) continue;
-    if (isEngaged(ex, person)) {
-      stopWander(town.map, person, dt);
+    if (person === town.player || isAway(person)) continue;
+    if (approachingTo(ex, person) !== null) {
+      forgetPath(person);
+    } else if (isEngaged(ex, person)) {
+      holdRoutine(town.map, person, dt);
     } else {
-      updateWander(town.map, person, town.rng, dt, town.candidates);
+      stepRoutine(town, person, dt);
     }
   }
   stepExchange(ex, town.map, dt);
+  if (isAway(town.player)) return;
   for (const person of town.people) {
-    if (person === town.player) continue;
+    if (person === town.player || isAway(person)) continue;
     considerChallenge(ex, person, town.player, town.rng, dt, { autoAnswer: false });
   }
 }
 
 /**
- * プレイヤーのコインの操作（Z・X・C）。見せられている間は受ける、そうでなければ向いている側の近くの人に見せる。
+ * いない人を除いた人の配列（コインを見せる相手の候補）。
+ * @param {Town} town 街の状態
+ * @returns {TownPerson[]} いない人を除いた全員
+ */
+function presentPeople(town) {
+  return town.people.filter((p) => !isAway(p));
+}
+
+/**
+ * プレイヤーの Z の操作。プレイヤーがいなければ何もしない。
+ * 見せられていれば受ける → 入口で食べる・寝るができればする → そうでなければコインを見せる。
  * @param {Town} town 街の状態（書き換える）
  * @returns {void}
  */
-export function playerPresentCoin(town) {
+export function playerAct(town) {
+  if (isAway(town.player)) return;
   if (askedBy(town.exchange, town.player) !== null) {
     answerOffer(town.exchange, town.player, true);
-  } else {
-    showCoin(town.exchange, town.people, town.player, { autoAnswer: true });
+  } else if (!usePlace(town, town.player)) {
+    showCoin(town.exchange, presentPeople(town), town.player, { autoAnswer: true });
   }
 }
 
 /**
- * プレイヤーのコインの操作（V）。見せられているコインを断る。
+ * プレイヤーのコインの操作（X・C）。見せられている間は受ける、そうでなければ向いている側の近くの人に見せる（入口でもコインを見せる）。
+ * プレイヤーがいなければ何もしない。見せる相手からはいない人を除く。
+ * @param {Town} town 街の状態（書き換える）
+ * @returns {void}
+ */
+export function playerPresentCoin(town) {
+  if (isAway(town.player)) return;
+  if (askedBy(town.exchange, town.player) !== null) {
+    answerOffer(town.exchange, town.player, true);
+  } else {
+    showCoin(town.exchange, presentPeople(town), town.player, { autoAnswer: true });
+  }
+}
+
+/**
+ * プレイヤーのコインの操作（V）。見せられているコインを断る。プレイヤーがいなければ何もしない。
  * @param {Town} town 街の状態（書き換える）
  * @returns {void}
  */
 export function playerRefuseCoin(town) {
+  if (isAway(town.player)) return;
   answerOffer(town.exchange, town.player, false);
 }
 
@@ -177,7 +233,7 @@ export function beginPlayerFight(town) {
 
 /**
  * 戦闘の結果を街のルールに渡す。戦闘の結果を街のルールに渡すのはここだけ。
- * コインの受け渡しは endFight に任せる。残りの HP・スタミナを街の人に書き戻すなら、この関数に足す（ほかで書き戻さない）。
+ * コインの受け渡しは endFight に任せ、残りの HP・スタミナの書き戻しはここだけで行う。書き戻したあと、HP が0の人は knockOut（暗転）。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ winner: 0|1|null, fighters: { hp: number, stamina: number }[] }} outcome 戦闘の結果（winner 0 がプレイヤー、1 が相手、null は引き分け）
  * @returns {void}
@@ -193,4 +249,12 @@ export function endPlayerFight(town, outcome) {
   if (outcome.winner === 0) winner = town.player;
   else if (outcome.winner === 1) winner = opponent;
   endFight(ex, offer, winner);
+  const [playerResult, opponentResult] = outcome.fighters;
+  town.player.hp = playerResult.hp;
+  town.player.stamina = playerResult.stamina;
+  opponent.hp = opponentResult.hp;
+  opponent.stamina = opponentResult.stamina;
+  for (const person of [town.player, opponent]) {
+    if (person.hp <= 0) knockOut(town, person);
+  }
 }
