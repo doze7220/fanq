@@ -444,9 +444,11 @@ export const NPC_NAME = Object.freeze({
 
 /**
  * プレイヤーが1位になったときの表示（「1位になった！」）の数値。
- * @type {{ showMs: number, textSize: number, centerY: number }}
+ * @type {{ showMs: number, textSize: number, centerY: number, outlineWidth: number }}
  */
 export const TOP_RANK_VIEW = Object.freeze({
+  /** 文字の縁取りの太さ（論理座標のピクセル）。 */
+  outlineWidth: 6,
   /** 表示を出しておく時間（ミリ秒）。 */
   showMs: 3000,
   /** 文字の大きさ（論理座標のピクセル）。 */

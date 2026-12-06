@@ -1,5 +1,5 @@
 /**
- * 責務: 街の画面の表示（プレイヤーの HP とスタミナのバーと数値、所持コイン、時刻と時間帯の名前、コインを見せられているときの受ける／断るの案内、建物の入口の案内）を描く。
+ * 責務: 街の画面の表示（プレイヤーの HP とスタミナのバーと数値、所持コイン、プレイヤーの順位、時刻と時間帯の名前、コインを見せられているときの受ける／断るの案内、建物の入口の案内）を描く。
  * 人の状態は読むだけで書き換えない。論理座標で描くので、カメラが動いても同じ位置に出る。
  */
 import { SCREEN, TOWN_HUD } from '../tuning.js';
@@ -86,7 +86,7 @@ export function drawTownHud(ctx, player) {
   ctx.save();
   const x = TOWN_HUD.margin;
   const hpY = TOWN_HUD.margin;
-  const staminaY = hpY + TOWN_HUD.hpBarHeight + TOWN_HUD.barGap;
+  const staminaY = staminaBarY();
   drawBar(ctx, {
     x,
     y: hpY,
@@ -107,7 +107,40 @@ export function drawTownHud(ctx, player) {
   ctx.font = fontOf(TOWN_HUD.coinTextSize);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText(`${COIN_LABEL}${player.coins}`, x, staminaY + TOWN_HUD.staminaBarHeight + TOWN_HUD.barGap);
+  ctx.fillText(`${COIN_LABEL}${player.coins}`, x, coinTextY());
+  ctx.restore();
+}
+
+/**
+ * スタミナバーの上端の y（論理座標）。drawTownHud の描く位置と coinTextY の元になる、ここだけで求める値。
+ * @returns {number} スタミナバーの上端の y
+ */
+function staminaBarY() {
+  return TOWN_HUD.margin + TOWN_HUD.hpBarHeight + TOWN_HUD.barGap;
+}
+
+/**
+ * 所持コインの文字の上端の y（論理座標）。drawTownHud の描く位置と、その下に置く順位の位置の元になる。
+ * @returns {number} 所持コインの文字の上端の y
+ */
+function coinTextY() {
+  return staminaBarY() +TOWN_HUD.staminaBarHeight + TOWN_HUD.barGap;
+}
+
+/**
+ * プレイヤーの今の順位を「21位 / 21人」の形で、所持コインの下（左上の列）に描く。順位と人数は受け取るだけで数え直さない。
+ * @param {CanvasRenderingContext2D} ctx 描く先
+ * @param {number} rank 1 始まりの順位
+ * @param {number} total 人数
+ * @returns {void}
+ */
+export function drawRank(ctx, rank, total) {
+  ctx.save();
+  ctx.fillStyle = HUD_COLORS.text;
+  ctx.font = fontOf(TOWN_HUD.rankTextSize);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`${rank}位 / ${total}人`, TOWN_HUD.margin, coinTextY() + TOWN_HUD.coinTextSize + TOWN_HUD.barGap);
   ctx.restore();
 }
 
