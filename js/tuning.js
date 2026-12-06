@@ -330,3 +330,89 @@ export const BATTLE_VIEW = Object.freeze({
   /** 開発用の案内を、画面の中央から下へずらす距離（論理座標のピクセル）。 */
   hintOffsetY: 90,
 });
+
+/**
+ * コインのやり取りの調整用の数値。値は初期値で、遊びながら変える。
+ * @type {{ startCoins: number, showRangeDots: number, showRangeYDots: number, decideMs: number, refuseShowMs: number, acceptHpRatio: number, acceptStaminaRatio: number, noticeDots: number, challengePerSec: number, approachGapDots: number, approachStopDots: number, approachMaxMs: number, answerMs: number, refuseCooldownMs: number, rematchCooldownMs: number }}
+ */
+export const COIN = Object.freeze({
+  /** 開始時の所持コイン（枚。プレイヤーも NPC も）。 */
+  startCoins: 10,
+  /** コインを見せられる横の距離（ドット）。 */
+  showRangeDots: 48,
+  /** コインを見せられる上下のずれ（ドット）。 */
+  showRangeYDots: 12,
+  /** NPC が受けるか断るかを決めるまでの間（ミリ秒）。 */
+  decideMs: 800,
+  /** 断った印を出しておく時間（ミリ秒）。 */
+  refuseShowMs: 1200,
+  /** ファイトを受ける条件の、HP の最大に対する割合（これ以上なら受ける）。 */
+  acceptHpRatio: 0.5,
+  /** ファイトを受ける条件の、スタミナの最大に対する割合（これ以上なら受ける）。 */
+  acceptStaminaRatio: 0.5,
+  /** NPC がプレイヤーを近くにいると見なす距離（ドット）。 */
+  noticeDots: 96,
+  /** 近くにいて受けられる NPC 1人あたり、1秒に見せてくる見込みの回数（1ティックの確率は challengePerSec × dt / 1000）。 */
+  challengePerSec: 0.05,
+  /** 近づいて止まる点の、相手からの横の距離（ドット）。 */
+  approachGapDots: 16,
+  /** 相手との距離がこれ以下なら着いたとする（ドット）。approachGapDots より大きくする。 */
+  approachStopDots: 20,
+  /** 近づくのをあきらめる時間（ミリ秒。壁で止められて着かないとき）。 */
+  approachMaxMs: 6000,
+  /** プレイヤーが答えるまでの時間（ミリ秒）。過ぎると断ったことになる。 */
+  answerMs: 5000,
+  /** 断られた・断った・あきらめた組が、しばらく見せない時間（ミリ秒）。 */
+  refuseCooldownMs: 20000,
+  /** 戦った組が、しばらく見せない時間（ミリ秒）。 */
+  rematchCooldownMs: 20000,
+});
+
+/**
+ * 街と戦闘のつなぎの暗転の調整用の数値。
+ * @type {{ fadeOutMs: number, fadeInMs: number, resultHoldMs: number }}
+ */
+export const TRANSITION = Object.freeze({
+  /** 暗くなる時間（ミリ秒）。 */
+  fadeOutMs: 500,
+  /** 明ける時間（ミリ秒）。 */
+  fadeInMs: 500,
+  /** 決着の後、勝敗の表示を見せる時間（ミリ秒）。 */
+  resultHoldMs: 1500,
+});
+
+/**
+ * 人の頭上のコインと断った印の表示の数値。
+ * @type {{ markLiftDots: number }}
+ */
+export const COIN_VIEW = Object.freeze({
+  /** 足元から印の下端までの高さ（ドット）。人の絵が 32 ドットなのでそれより少し上。 */
+  markLiftDots: 34,
+});
+
+/**
+ * 街の画面の表示（プレイヤーの HP・スタミナ・所持コインと案内）の数値。
+ * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number }}
+ */
+export const TOWN_HUD = Object.freeze({
+  /** 画面の左上の余白（論理座標のピクセル）。 */
+  margin: 16,
+  /** HP バー・スタミナバーの幅（論理座標のピクセル）。 */
+  barWidth: 200,
+  /** HP バーの高さ（論理座標のピクセル）。 */
+  hpBarHeight: 18,
+  /** スタミナバーの高さ（論理座標のピクセル）。 */
+  staminaBarHeight: 12,
+  /** HP バーとスタミナバーの間（論理座標のピクセル）。 */
+  barGap: 4,
+  /** バーの枠の線の太さ（論理座標のピクセル）。 */
+  barFrameWidth: 2,
+  /** バーの中の数値の大きさ（論理座標のピクセル）。 */
+  textSize: 14,
+  /** 所持コインの文字の大きさ（論理座標のピクセル）。 */
+  coinTextSize: 20,
+  /** 受ける／断るの案内の文字の大きさ（論理座標のピクセル）。 */
+  hintTextSize: 24,
+  /** 案内を、画面の下端から上へずらす距離（論理座標のピクセル）。 */
+  hintBottom: 40,
+});

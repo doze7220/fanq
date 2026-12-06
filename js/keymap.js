@@ -74,3 +74,15 @@ export function battleInput(isDown) {
     guard: any(BATTLE_KEYS.guard),
   };
 }
+
+/**
+ * 街のコインの操作のキー。戦闘と同じキー（BATTLE_KEYS から作る）。
+ * present は見せる・受ける、refuse は断る。
+ * @type {{ present: string[], refuse: string[] }}
+ */
+export const COIN_KEYS = Object.freeze({
+  /** コインを見せる・受けるキー（Z・X・C）。 */
+  present: Object.freeze([...BATTLE_KEYS.z, ...BATTLE_KEYS.x, ...BATTLE_KEYS.c]),
+  /** コインを断るキー（V）。 */
+  refuse: BATTLE_KEYS.guard,
+});
