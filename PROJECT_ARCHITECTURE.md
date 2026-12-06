@@ -20,7 +20,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 /
 ├── index.html      起動ページ。import map・canvas・js/main.js の読み込みだけを持つ
 ├── js/             ゲームのコード（ブラウザで動く）
-│   ├── main.js     入口。開発モードの判定と Engine.start
+│   ├── main.js     入口。URL の読み取り（開発モード・開発用の起動方法）と Engine.start
 │   ├── tuning.js   調整用の数値の置き場（何も import しない）
 │   ├── names.js    名前の値（アセット名・レイヤー名）の置き場（何も import しない）
 │   ├── keymap.js   キーの割り当ての置き場（何も import しない）
@@ -57,7 +57,8 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 * 乱数を引く → `js/rules/rng.js` だけ（ほかで `Math.random` を呼ばない）
 * キーの割り当て（キーコードからゲームの操作への対応） → `js/keymap.js` だけ（ほかでキーコードを書かない）
 * 名前の値（アセット名・レイヤー名） → `js/names.js` だけ（ほかで名前の文字列を直書きしない）
-* URL の読み取り（開発モードの判定） → `js/main.js` だけ
+* URL の読み取り（開発モード・開発用の起動方法の判定） → `js/main.js` だけ
+* 当たる瞬間の解決（ヒット・ガード・怯み）とダメージの計算 → `js/rules/battleHit.js` だけ（シーン・描画・NPC の戦い方で数え直さない）
 * 街の通れる所の判定 → マス1つが通れるかは `js/rules/townMap.js` の `isSolidTile` だけ、人の足元の四角が立てるかと当たりを考えた移動は `js/rules/walkable.js` だけ（ほかで記号の表の solid を見て通れるかを判断しない）
 
 ---
