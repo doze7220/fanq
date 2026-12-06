@@ -5,23 +5,26 @@ import { playerStats, rollNpcStats } from '../js/rules/fighterStats.js';
 import { createRng } from '../js/rules/rng.js';
 import { PLAYER_FIGHTER, NPC_FIGHTER } from '../js/tuning.js';
 
-test('playerStats は PLAYER_FIGHTER と同じ値で、書き換えても元は変わらない', () => {
+test('playerStats は { maxHp, power } だけで PLAYER_FIGHTER と同じ値、書き換えても元は変わらない', () => {
   const stats = playerStats();
+  assert.deepEqual(Object.keys(stats).sort(), ['maxHp', 'power']);
+  assert.deepEqual(stats, { maxHp: PLAYER_FIGHTER.maxHp, power: PLAYER_FIGHTER.power });
   assert.deepEqual(stats, { ...PLAYER_FIGHTER });
-  stats.maxHp = 1;
-  stats.power = 9;
-  assert.equal(PLAYER_FIGHTER.maxHp, 100);
-  assert.equal(PLAYER_FIGHTER.power, 1);
-  assert.equal(playerStats().maxHp, 100);
+  const originalHp = PLAYER_FIGHTER.maxHp;
+  const originalPower = PLAYER_FIGHTER.power;
+  stats.maxHp = originalHp + 1;
+  stats.power = originalPower + 8;
+  assert.equal(PLAYER_FIGHTER.maxHp, originalHp);
+  assert.equal(PLAYER_FIGHTER.power, originalPower);
+  assert.equal(playerStats().maxHp, originalHp);
 });
 
-test('rollNpcStats は NPC_FIGHTER の幅に収まり、整数の項目は整数', () => {
+test('rollNpcStats は NPC_FIGHTER の幅に収まり、鍵は maxHp・power だけで、maxHp は整数', () => {
   for (let seed = 0; seed < 500; seed++) {
     const stats = rollNpcStats(createRng(seed));
+    assert.deepEqual(Object.keys(stats).sort(), ['maxHp', 'power']);
     assert.ok(Number.isInteger(stats.maxHp));
-    assert.ok(Number.isInteger(stats.maxStamina));
     assert.ok(stats.maxHp >= NPC_FIGHTER.maxHp.min && stats.maxHp <= NPC_FIGHTER.maxHp.max);
-    assert.ok(stats.maxStamina >= NPC_FIGHTER.maxStamina.min && stats.maxStamina <= NPC_FIGHTER.maxStamina.max);
     assert.ok(stats.power >= NPC_FIGHTER.power.min && stats.power < NPC_FIGHTER.power.max);
   }
 });

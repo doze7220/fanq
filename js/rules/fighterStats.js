@@ -1,4 +1,4 @@
-/** 責務: 戦う人のステータス（最大HP・攻撃力・最大スタミナ）の形と、プレイヤーの決まった値・NPC の乱数からの作成。 */
+/** 責務: 戦う人のステータス（最大HP・攻撃力）の形と、プレイヤーの決まった値・NPC の乱数からの作成。 */
 import { PLAYER_FIGHTER, NPC_FIGHTER } from '../tuning.js';
 
 /**
@@ -6,7 +6,6 @@ import { PLAYER_FIGHTER, NPC_FIGHTER } from '../tuning.js';
  * @typedef {Object} FighterStats
  * @property {number} maxHp 最大HP（整数）
  * @property {number} power HPダメージに掛ける倍率
- * @property {number} maxStamina 最大スタミナ（整数）
  */
 
 /**
@@ -14,7 +13,7 @@ import { PLAYER_FIGHTER, NPC_FIGHTER } from '../tuning.js';
  * @returns {FighterStats} プレイヤーのステータス
  */
 export function playerStats() {
-  return { maxHp: PLAYER_FIGHTER.maxHp, power: PLAYER_FIGHTER.power, maxStamina: PLAYER_FIGHTER.maxStamina };
+  return { maxHp: PLAYER_FIGHTER.maxHp, power: PLAYER_FIGHTER.power };
 }
 
 /**
@@ -28,13 +27,12 @@ function rollInt(rng, span) {
 }
 
 /**
- * NPC のステータスを NPC_FIGHTER の幅から作る。乱数は渡された rng だけから引く（引く順は maxHp・power・maxStamina）。
+ * NPC のステータスを NPC_FIGHTER の幅から作る。乱数は渡された rng だけから引く（引く順は maxHp・power）。
  * @param {{next: function(): number, int: function(number): number, range: function(number, number): number}} rng js/rules/rng.js の createRng の戻り値
  * @returns {FighterStats} NPC のステータス
  */
 export function rollNpcStats(rng) {
   const maxHp = rollInt(rng, NPC_FIGHTER.maxHp);
   const power = rng.range(NPC_FIGHTER.power.min, NPC_FIGHTER.power.max);
-  const maxStamina = rollInt(rng, NPC_FIGHTER.maxStamina);
-  return { maxHp, power, maxStamina };
+  return { maxHp, power };
 }

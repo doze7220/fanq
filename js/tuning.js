@@ -203,29 +203,25 @@ export const DEV_MASH = Object.freeze({
 
 /**
  * プレイヤーの戦うステータス（決まった値）。js/rules/fighterStats.js の playerStats が写す。
- * @type {{ maxHp: number, power: number, maxStamina: number }}
+ * @type {{ maxHp: number, power: number }}
  */
 export const PLAYER_FIGHTER = Object.freeze({
   /** 最大HP。 */
   maxHp: 100,
   /** HPダメージに掛ける倍率。 */
   power: 1,
-  /** 最大スタミナ。 */
-  maxStamina: 100,
 });
 
 /**
  * NPC の戦うステータスの幅。js/rules/fighterStats.js の rollNpcStats が乱数でこの幅から作る。
- * 整数の項目（maxHp・maxStamina）は両端を含み、power は min 以上 max 未満。
- * @type {{ maxHp: { min: number, max: number }, power: { min: number, max: number }, maxStamina: { min: number, max: number } }}
+ * 整数の項目（maxHp）は両端を含み、power は min 以上 max 未満。
+ * @type {{ maxHp: { min: number, max: number }, power: { min: number, max: number } }}
  */
 export const NPC_FIGHTER = Object.freeze({
   /** 最大HPの幅。 */
   maxHp: Object.freeze({ min: 70, max: 130 }),
   /** 攻撃力（HPダメージに掛ける倍率）の幅。 */
   power: Object.freeze({ min: 0.8, max: 1.25 }),
-  /** 最大スタミナの幅。 */
-  maxStamina: Object.freeze({ min: 70, max: 130 }),
 });
 
 /**
