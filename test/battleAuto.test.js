@@ -1,7 +1,7 @@
-/** 責務: 描画なしの早回し（js/rules/battleAuto.js）が必ず決着すること・同じ種で同じ結果になること・渡した HP・スタミナから始まることを確かめる。 */
+/** 責務: 描画なしの戦闘（js/rules/battleAuto.js）が必ず決着すること・同じ種で同じ結果になること・渡した HP・スタミナから始まること・少しずつ進めても早回しと同じ結果になることを確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runAutoBattle } from '../js/rules/battleAuto.js';
+import { runAutoBattle, createAutoBattle, advanceAutoBattle } from '../js/rules/battleAuto.js';
 import { rollNpcStats } from '../js/rules/fighterStats.js';
 import { rollNpcStyle } from '../js/rules/npcFighting.js';
 import { createRng } from '../js/rules/rng.js';
@@ -85,4 +85,47 @@ test('fighters に渡した HP・スタミナで始まる（最大から始ま�
     assert.ok(Math.abs(outcome.fighters[i].stamina - (starts[i].stamina + regen)) < 1e-9);
     assert.ok(outcome.fighters[i].stamina < stats.maxStamina);
   }
+});
+
+/**
+ * 決着するまで dt ずつ advanceAutoBattle を呼んで、結果を得る。
+ * @param {number} seed 種
+ * @param {number} dt 1回に渡す経過時間（ミリ秒）
+ * @returns {import('../js/rules/battle.js').BattleOutcome} 結果
+ */
+function advanceToEnd(seed, dt) {
+  const auto = createAutoBattle({ fighters: rollFighters(seed), seed });
+  const maxCalls = Math.ceil((BATTLE.timeLimitMs * 2) / dt) + 10;
+  for (let i = 0; i < maxCalls; i++) {
+    const outcome = advanceAutoBattle(auto, dt);
+    if (outcome) return outcome;
+  }
+  assert.fail(`seed ${seed}: 決着しなかった`);
+}
+
+test('少しずつ進めた結果は、同じ材料・同じ種の runAutoBattle と同じ（1000/60 ms ずつ・100 ms ずつ）', () => {
+  for (const seed of SEEDS) {
+    const expected = runAutoBattle({ fighters: rollFighters(seed), seed });
+    assert.deepEqual(advanceToEnd(seed, 1000 / 60), expected, `seed ${seed}: 1000/60 ms`);
+    assert.deepEqual(advanceToEnd(seed, 100), expected, `seed ${seed}: 100 ms`);
+  }
+});
+
+test('stepMs 未満の dt では試合が進まない', () => {
+  const auto = createAutoBattle({ fighters: rollFighters(1), seed: 1 });
+  assert.equal(advanceAutoBattle(auto, BATTLE.simStepMs - 1), null);
+  assert.equal(auto.battle.elapsedMs, 0);
+  assert.equal(advanceAutoBattle(auto, 1), null);
+  assert.equal(auto.battle.elapsedMs, BATTLE.simStepMs);
+});
+
+test('決着の後に呼んでも結果が変わらない', () => {
+  const auto = createAutoBattle({ fighters: rollFighters(3), seed: 3 });
+  let outcome = null;
+  while (!outcome) outcome = advanceAutoBattle(auto, 100);
+  const elapsed = auto.battle.elapsedMs;
+  const snapshot = JSON.parse(JSON.stringify(outcome));
+  assert.deepEqual(advanceAutoBattle(auto, 1000), snapshot);
+  assert.deepEqual(advanceAutoBattle(auto, 0), snapshot);
+  assert.equal(auto.battle.elapsedMs, elapsed);
 });
