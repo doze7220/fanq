@@ -3,7 +3,7 @@
  * 当たる瞬間の解決は battleHit.js、一人分の進行は fighter.js に頼み、ここでは順番と決着だけを持つ。
  */
 import { BATTLE } from '../tuning.js';
-import { FIGHTER_ACTIONS, advanceFighter, applyInput, createFighter, regenStamina, setAction } from './fighter.js';
+import { FIGHTER_ACTIONS, createFighter, regenStamina, setAction, stepFighter } from './fighter.js';
 import { resolveHit } from './battleHit.js';
 
 /**
@@ -68,15 +68,15 @@ function judge(battle) {
 
 /**
  * 1ティック進める。決着の後は何もしない。順番は次のとおり（入れ替えない）。
- *  1. 二人それぞれ advanceFighter：動きの時間を進め、出が終わった攻撃（当たる瞬間に来た攻撃）を積む。
- *  2. 二人それぞれ applyInput：動ける状態ならキーから動きを始める。1の後に呼ぶので、戻りが終わった同じティックに次の攻撃が出る（押しっぱなしの連打）。
- *  3. 1で積んだ当たる瞬間を fighters[0] → fighters[1] の順に resolveHit で解決する。
- *     当たる瞬間に来た攻撃は既に戻りに入っているので、同じティックに相手の攻撃が当たっても取り消されない（どちらから解決しても結果は同じ）。
- *  4. 二人それぞれ regenStamina：このティックの動きとキーでスタミナを回復する。
- *  5. elapsedMs・remainingMs を進めて決着を判定する（HP 0 を時間切れより先に見る）。
- *     決着したら、ダウンしていない側を待機に戻す（勝った側が攻撃の途中の絵で止まらないように）。
+ *  1. 二人それぞれ stepFighter：時間・そのティックの入力からの振りかぶりとガード・パンチの当たる瞬間までを一人分進め、当たる瞬間に来た人を積む。
+ *  2. 1で積んだ当たる瞬間を fighters[0] → fighters[1] の順に resolveHit で解決する。
+ *     当たる瞬間に来たパンチは 1 で既に戻りに入っていて、resolveHit は受けた側しか書き換えないので、
+ *     同じティックに二人のパンチが当たってもどちらも取り消されない（どちらから解決しても結果は同じ。二人ともヒットしてのけぞる）。
+ *  3. 二人それぞれ regenStamina：このティックの動きと入力でスタミナを回復する。
+ *  4. elapsedMs・remainingMs を進めて決着を判定する（HP 0 を時間切れより先に見る）。
+ *     決着したら、ダウンしていない側を待機に戻す（勝った側が戻りなどの絵で止まらないように）。
  * @param {Battle} battle 試合（書き換わる）
- * @param {[import('./fighter.js').BattleInput, import('./fighter.js').BattleInput]} inputs 二人の押しているキー
+ * @param {[import('./fighter.js').BattleInput, import('./fighter.js').BattleInput]} inputs 二人のそのティックの入力
  * @param {number} dt 経過時間（ミリ秒）
  * @returns {boolean} この呼び出しで決着したら true。それ以外（決着の後を含む）は false
  */
@@ -85,13 +85,11 @@ export function stepBattle(battle, inputs, dt) {
   const fighters = battle.fighters;
   const landed = [];
   for (let i = 0; i < 2; i++) {
-    const attackId = advanceFighter(fighters[i], dt);
-    if (attackId !== null) landed.push({ attacker: i, attackId });
+    if (stepFighter(fighters[i], inputs[i], dt)) landed.push(i);
   }
-  for (let i = 0; i < 2; i++) applyInput(fighters[i], inputs[i]);
   const nowMs = battle.elapsedMs + dt;
-  for (const { attacker, attackId } of landed) {
-    resolveHit(fighters[attacker], fighters[1 - attacker], attackId, nowMs);
+  for (const attacker of landed) {
+    resolveHit(fighters[attacker], fighters[1 - attacker], nowMs);
   }
   for (let i = 0; i < 2; i++) regenStamina(fighters[i], inputs[i], dt);
   battle.elapsedMs += dt;
@@ -101,7 +99,7 @@ export function stepBattle(battle, inputs, dt) {
   if (result.reason === 'timeUp') battle.remainingMs = 0;
   battle.result = result;
   for (const fighter of fighters) {
-    if (fighter.action !== FIGHTER_ACTIONS.down) setAction(fighter, FIGHTER_ACTIONS.idle, null, null);
+    if (fighter.action !== FIGHTER_ACTIONS.down) setAction(fighter, FIGHTER_ACTIONS.idle, null);
   }
   return true;
 }
