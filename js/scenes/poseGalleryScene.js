@@ -1,5 +1,5 @@
 /**
- * 責務: 開発モードで人の絵の8種類（歩きは2コマ）を、左右の向きと数人分の色で並べて見せる。
+ * 責務: 開発モードで人の絵の9種類（歩きは2コマ）を、左右の向きと数人分の色で並べて見せる。
  * 状態は焼き付けを持つ描画の部品だけ。同じキー（DEBUG_KEYS.poseGallery）で閉じる。
  */
 import { Engine, Scene } from 'oz';
@@ -20,18 +20,19 @@ const GALLERY_FACINGS = Object.freeze(['right', 'left']);
 
 /**
  * 並べる動きのコマ（左の列から）。poseKey は PERSON_POSES の鍵、frame は歩き以外 0、label は表示する日本語の名前。
- * 種類を足すときは PERSON_POSES と一緒にここへ書き足す（GALLERY.colSpacing × 列数が画面の幅に収まること）。
+ * 種類を足すときは PERSON_POSES と一緒にここへ書き足す（GALLERY.marginLeft + GALLERY.colSpacing × 列数 が画面の幅 VIEW.dotsW に収まること。今は 10 列）。
  * @type {ReadonlyArray<{ poseKey: string, frame: number, label: string }>}
  */
 const GALLERY_CELLS = Object.freeze([
   Object.freeze({ poseKey: 'idle', frame: 0, label: '待機' }),
   Object.freeze({ poseKey: 'walk', frame: 0, label: '歩き1' }),
   Object.freeze({ poseKey: 'walk', frame: 1, label: '歩き2' }),
-  Object.freeze({ poseKey: 'attack', frame: 0, label: '攻撃' }),
-  Object.freeze({ poseKey: 'windup', frame: 0, label: 'C振りかぶり' }),
+  Object.freeze({ poseKey: 'attack', frame: 0, label: 'ジャブ' }),
+  Object.freeze({ poseKey: 'windup', frame: 0, label: '振りかぶり' }),
+  Object.freeze({ poseKey: 'straight', frame: 0, label: 'ストレート' }),
   Object.freeze({ poseKey: 'guard', frame: 0, label: 'ガード' }),
-  Object.freeze({ poseKey: 'flinch', frame: 0, label: '怯み' }),
-  Object.freeze({ poseKey: 'winded', frame: 0, label: '息切れ' }),
+  Object.freeze({ poseKey: 'flinch', frame: 0, label: 'のけぞり' }),
+  Object.freeze({ poseKey: 'stagger', frame: 0, label: 'よろけ' }),
   Object.freeze({ poseKey: 'down', frame: 0, label: 'ダウン' }),
 ]);
 

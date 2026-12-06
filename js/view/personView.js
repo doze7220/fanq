@@ -21,14 +21,24 @@ function bakeKey(look, poseKey, frame, facing) {
 }
 
 /**
+ * 歩きのコマ（0 か 1）を歩いた距離から選ぶ。歩きのコマの選び方はここだけ（poseOf と js/view/fighterView.js が使う）。
+ * Math.floor(walked / PERSON_VIEW.stepDots) % 2。
+ * @param {number} walked 歩いた距離の合計（ドット）
+ * @returns {number} 歩きのコマ（0 か 1）
+ */
+export function walkFrame(walked) {
+  return Math.floor(walked / PERSON_VIEW.stepDots) % 2;
+}
+
+/**
  * 人の状態から絵を選ぶ（ふつうの描き方とズームの描き方が使う、絵の選び方の唯一の場所）。
- * moving なら歩き 'walk' のコマ Math.floor(walked / PERSON_VIEW.stepDots) % 2、止まっていれば待機 'idle' のコマ 0。
+ * moving なら歩き 'walk' のコマ walkFrame(walked)、止まっていれば待機 'idle' のコマ 0。
  * @param {{ moving: boolean, walked: number }} person 人の状態（読むだけ）
  * @returns {{ poseKey: string, frame: number }} 動きの鍵とコマ
  */
 function poseOf(person) {
   return person.moving
-    ? { poseKey: 'walk', frame: Math.floor(person.walked / PERSON_VIEW.stepDots) % 2 }
+    ? { poseKey: 'walk', frame: walkFrame(person.walked) }
     : { poseKey: 'idle', frame: 0 };
 }
 

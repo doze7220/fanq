@@ -3,29 +3,44 @@
  * 状態は読むだけで書き換えない。
  */
 import { BATTLE_VIEW } from '../tuning.js';
-import { PersonPainter } from './personView.js';
+import { PersonPainter, walkFrame } from './personView.js';
 
 /**
- * 焼き付ける動きの鍵の一覧（js/view/personArt.js の PERSON_POSES の鍵のうち、歩き以外）。
+ * 焼き付ける動きの鍵の一覧（js/view/personArt.js の PERSON_POSES の鍵。歩き 'walk' は2コマ焼き付く）。
  * @type {readonly string[]}
  */
-export const FIGHTER_POSE_KEYS = Object.freeze(['idle', 'attack', 'windup', 'guard', 'flinch', 'winded', 'down']);
+export const FIGHTER_POSE_KEYS = Object.freeze(['idle', 'walk', 'attack', 'windup', 'straight', 'guard', 'flinch', 'stagger', 'down']);
 
 /**
- * 動きから絵への表。鍵は js/rules/fighter.js の FIGHTER_ACTIONS の値の文字列（view は rules を import できないため文字列で持つ。
- * 動きを足すときは js/rules/fighter.js の先頭のコメントの手順でここにも足す）。値は焼き付けた絵の鍵（FIGHTER_POSE_KEYS）。
- * windup（振りかぶり）は振りかぶりの絵、recovery（パンチが当たった後の戻り）は攻撃の絵。
+ * 動きから絵への表（パンチと歩き以外）。鍵は js/rules/fighter.js の FIGHTER_ACTIONS の値の文字列（view は rules を import できないため文字列で持つ。
+ * 動きを足すときは js/rules/fighter.js の先頭のコメントの手順に従ってここにも足す）。値は焼き付けた絵の鍵（FIGHTER_POSE_KEYS）。
+ * windup は振りかぶりの絵。歩き（walk）とパンチの出・戻り（extend・recovery）は drawFighter が別に選ぶのでここに無い。
  * @type {Readonly<Record<string, string>>}
  */
 const ACTION_POSES = Object.freeze({
   idle: 'idle',
   windup: 'windup',
-  recovery: 'attack',
-  guard: 'guard',
   flinch: 'flinch',
-  winded: 'winded',
+  stagger: 'stagger',
+  guard: 'guard',
   down: 'down',
 });
+
+/**
+ * パンチの種類から絵への表（出・戻りの絵）。鍵は js/rules/fighter.js の PUNCH_KINDS の値の文字列。
+ * パンチを足すときは js/rules/fighter.js の先頭のコメントの手順に従ってここにも足す。値は焼き付けた絵の鍵（FIGHTER_POSE_KEYS）。
+ * @type {Readonly<Record<string, string>>}
+ */
+const PUNCH_POSES = Object.freeze({
+  jab: 'attack',
+  straight: 'straight',
+});
+
+/** 歩きの絵の鍵（FIGHTER_ACTIONS の walk の値と、PERSON_POSES の歩きの鍵は同じ文字列）。 */
+const WALK_ACTION = 'walk';
+
+/** パンチの出・戻りの動きの値（js/rules/fighter.js の FIGHTER_ACTIONS の extend・recovery と同じ文字列）。 */
+const PUNCH_ACTIONS = Object.freeze(['extend', 'recovery']);
 
 /**
  * 火花の色（中央と、まわり）。
@@ -62,21 +77,41 @@ export class FighterPainter {
 
   /**
    * 戦う人1人と、当たりの印を描く。状態は読むだけ。
+   * 位置は fighter.x、向きは fighter.facing（1 なら右向き、-1 なら左向き）を読む。
    * @param {CanvasRenderingContext2D} ctx 描く先
    * @param {import('../rules/fighter.js').Fighter} fighter 戦う人の状態（読むだけ）
-   * @param {{ look: number, x: number, facing: string, nowMs: number }} placement look は見た目の番号、x は足元のドット x、facing は 'right' か 'left'、nowMs は試合の経過時間（battle.elapsedMs）
+   * @param {{ look: number, nowMs: number }} placement look は見た目の番号、nowMs は試合の経過時間（battle.elapsedMs）
    * @returns {void}
-   * @throws {Error} 表に無い動きのとき、焼き付けていない見た目の番号のとき
+   * @throws {Error} 表に無い動き・パンチの種類のとき、焼き付けていない見た目の番号のとき
    */
-  drawFighter(ctx, fighter, { look, x, facing, nowMs }) {
-    const sign = facing === 'right' ? 1 : -1;
-    const poseKey = ACTION_POSES[fighter.action];
-    if (poseKey === undefined) throw new Error(`fighterView: 動き '${fighter.action}' の絵がありません`);
-    this.painter.drawPose(ctx, look, poseKey, 0, facing, x, BATTLE_VIEW.footY);
+  drawFighter(ctx, fighter, { look, nowMs }) {
+    const x = fighter.x;
+    const sign = fighter.facing;
+    const facing = sign === 1 ? 'right' : 'left';
+    const { poseKey, frame } = this.poseOfFighter(fighter);
+    this.painter.drawPose(ctx, look, poseKey, frame, facing, x, BATTLE_VIEW.footY);
     const struck = fighter.struck;
     if (struck !== null && nowMs - struck.atMs < BATTLE_VIEW.markMs) {
       this.drawMark(ctx, struck.kind, x + sign * BATTLE_VIEW.markOffsetX, BATTLE_VIEW.footY - BATTLE_VIEW.markOffsetY);
     }
+  }
+
+  /**
+   * 戦う人の状態から絵の鍵とコマを選ぶ。歩きは walkFrame(fighter.walked)、パンチの出・戻りはパンチの種類の表、ほかは動きの表。
+   * @param {import('../rules/fighter.js').Fighter} fighter 戦う人の状態（読むだけ）
+   * @returns {{ poseKey: string, frame: number }} 絵の鍵とコマ
+   * @throws {Error} 表に無い動き・パンチの種類のとき
+   */
+  poseOfFighter(fighter) {
+    if (fighter.action === WALK_ACTION) return { poseKey: WALK_ACTION, frame: walkFrame(fighter.walked) };
+    if (PUNCH_ACTIONS.includes(fighter.action)) {
+      const poseKey = PUNCH_POSES[fighter.punch];
+      if (poseKey === undefined) throw new Error(`fighterView: パンチの種類 '${fighter.punch}' の絵がありません`);
+      return { poseKey, frame: 0 };
+    }
+    const poseKey = ACTION_POSES[fighter.action];
+    if (poseKey === undefined) throw new Error(`fighterView: 動き '${fighter.action}' の絵がありません`);
+    return { poseKey, frame: 0 };
   }
 
   /**

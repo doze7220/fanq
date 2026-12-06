@@ -92,7 +92,7 @@ export const NPC = Object.freeze({
 
 /**
  * 開発モードの人の絵の一覧の並べ方の数値（画面のドット座標。文字の大きさだけ論理座標のピクセル）。
- * 横は動きの9コマ（歩きは2コマ）を colSpacing ごとに並べ、縦は見た目の番号ごとに右向き・左向きの2行を rowSpacing ごとに並べる。
+ * 横は動きの10コマ（歩きは2コマ）を colSpacing ごとに並べ（横に収まる条件：marginLeft + colSpacing × 列数 ≤ VIEW.dotsW。今 24 + 44 × 10 = 464 ≤ 480）、縦は見た目の番号ごとに右向き・左向きの2行を rowSpacing ごとに並べる。
  * 縦に収まる条件：firstFootY + rowSpacing × (looks × 2 − 1) ≤ VIEW.dotsH（looks を 4 にすると最後の行の足元が 298 ドットになり画面の外に出る）。
  * @type {{ looks: number, colSpacing: number, rowSpacing: number, marginLeft: number, firstFootY: number, labelY: number, textSize: number }}
  */
@@ -100,7 +100,7 @@ export const GALLERY = Object.freeze({
   /** 並べる見た目の番号の数（番号 0 から 数えて この数だけ並べる）。 */
   looks: 3,
   /** 動きの列の間隔（ドット）。 */
-  colSpacing: 48,
+  colSpacing: 44,
   /** 行の間隔（ドット）。人の絵の高さ（32）より少し広くする。 */
   rowSpacing: 34,
   /** 左端の余白（ドット）。 */
