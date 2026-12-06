@@ -1,4 +1,4 @@
-/** 責務: 街の状態（js/rules/town.js）の作り方・進め方（同じ種で同じ動き・立てる所だけを歩く・プレイヤーの歩き）を確かめる。 */
+/** 責務: 街の状態（js/rules/town.js）の作り方・進め方（同じ種で同じ動き・立てる所だけを歩く・プレイヤーの歩き・戦う人の項目・コインのやり取り・戦闘の材料の取り出しと結果の受け取り）を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COIN, NPC, PERSON } from '../js/tuning.js';
@@ -15,7 +15,16 @@ import {
   endPlayerFight,
 } from '../js/rules/town.js';
 
+/**
+ * 1ティックの経過時間（ミリ秒。60 コマ／秒）。
+ * @type {number}
+ */
 const DT = 1000 / 60;
+
+/**
+ * 歩く向きの入力なし（プレイヤーを歩かせない）。
+ * @type {{ x: number, y: number }}
+ */
 const NONE = { x: 0, y: 0 };
 
 /**

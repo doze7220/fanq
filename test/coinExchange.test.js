@@ -170,7 +170,16 @@ test('endFight: 勝った側が1枚増え負けた側が1枚減り、引き分�
   }
 });
 
+/**
+ * 乱数の代わり。next が常に 0 を返し、確率の判定が必ず通る。
+ * @type {{ next: function(): number }}
+ */
 const ALWAYS = { next: () => 0 };
+
+/**
+ * 乱数の代わり。next が常に 1 に近い値を返し、確率の判定が通らない。
+ * @type {{ next: function(): number }}
+ */
 const NEVER = { next: () => 0.999999 };
 
 /**

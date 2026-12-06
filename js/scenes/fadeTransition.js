@@ -22,7 +22,7 @@ function clamp01(v) {
 }
 
 /**
- * 暗転のシーン。暗くする側と明ける側があり、持つ状態は暗さの進み具合（elapsedMs）だけ。
+ * 暗転のシーン。暗くする側と明ける側があり、見せ方の状態は暗さの進み具合（elapsedMs）だけ（ほかは作るときに渡す設定値）。
  * シーンの操作（popScene・pushScene）は update の中だけで呼び、draw・init・destroy では呼ばない。
  */
 class FadeScene extends Scene {
