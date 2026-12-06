@@ -3,26 +3,9 @@
  * 地図は読むだけで書き換えず、通れるかの判断はしない（それは js/rules/townMap.js と walkable.js の受け持ち）。
  * 記号の表の ground・part・prop と絵の鍵の対応（townArt.js）はここだけが持つ。
  */
-import { PIXEL, VIEW } from '../tuning.js';
-import { bakePixelArt } from './pixelArt.js';
+import { VIEW } from '../tuning.js';
+import { bakePixelArt, drawBakedAt } from './pixelArt.js';
 import { TOWN_PALETTE, TILE_ARTS, WALL_ARTS, DOOR_ARTS, SIGN_ARTS, PROP_ARTS } from './townArt.js';
-
-/**
- * 焼き付けを街のドット座標 (x, y) に、カメラの位置を引いて整数ドットにそろえて描く。
- * ctx.scale は掛けず translate だけにする（焼き付けが PIXEL.scale 倍で作られているため）。
- * @param {CanvasRenderingContext2D} ctx 描く先
- * @param {{ draw(ctx: CanvasRenderingContext2D): void }} baked 焼き付け
- * @param {number} x 描く位置の街のドット x
- * @param {number} y 描く位置の街のドット y
- * @param {{ x: number, y: number }} cam カメラの位置（整数ドット）
- * @returns {void}
- */
-function drawBaked(ctx, baked, x, y, cam) {
-  ctx.save();
-  ctx.translate((Math.round(x) - cam.x) * PIXEL.scale, (Math.round(y) - cam.y) * PIXEL.scale);
-  baked.draw(ctx);
-  ctx.restore();
-}
 
 /**
  * ドット絵の表（鍵 → PixelArt）を、街の共通パレットですべて焼き付ける。
@@ -154,7 +137,7 @@ export class TownPainter {
       x,
       draw: (ctx, cam) => {
         if (right < cam.x || left > cam.x + VIEW.dotsW || footY < cam.y || top > cam.y + VIEW.dotsH) return;
-        drawBaked(ctx, item.baked, x, footY, cam);
+        drawBakedAt(ctx, item.baked, x, footY, { cam });
       },
     };
   }
@@ -183,7 +166,7 @@ export class TownPainter {
       x: x + t + 1,
       draw: (ctx, cam) => {
         if (right < cam.x || left > cam.x + VIEW.dotsW || drawY < cam.y || top > cam.y + VIEW.dotsH) return;
-        drawBaked(ctx, sign.baked, x, drawY, cam);
+        drawBakedAt(ctx, sign.baked, x, drawY, { cam });
       },
     };
   }
@@ -216,7 +199,7 @@ export class TownPainter {
     for (let row = r0; row <= r1; row++) {
       for (let col = c0; col <= c1; col++) {
         const cell = cells[row][col];
-        if (cell !== null) drawBaked(ctx, cell.baked, col * t, row * t, cam);
+        if (cell !== null) drawBakedAt(ctx, cell.baked, col * t, row * t, { cam });
       }
     }
   }

@@ -3,24 +3,9 @@
  * 人の状態（ルール）は読むだけで書き換えない。プレイヤーの目印は体より先に足元へ描き、頭上には描かない（屋根の下辺まで余裕が4ドットしか無いため）。
  */
 import { PIXEL, PERSON_VIEW } from '../tuning.js';
-import { bakePixelArt } from './pixelArt.js';
+import { bakePixelArt, drawBakedAt } from './pixelArt.js';
 import { PERSON_POSES, PLAYER_MARKER, PLAYER_MARKER_PALETTE } from './personArt.js';
 import { lookPalette } from './personLooks.js';
-
-/**
- * 焼き付けを、整数の位置（呼ぶ側で丸める）に translate だけで描く。ctx.scale は掛けない。
- * @param {CanvasRenderingContext2D} ctx 描く先
- * @param {{ draw(ctx: CanvasRenderingContext2D): void }} baked 焼き付け
- * @param {number} px 論理座標の x
- * @param {number} py 論理座標の y
- * @returns {void}
- */
-function drawBakedAt(ctx, baked, px, py) {
-  ctx.save();
-  ctx.translate(px, py);
-  baked.draw(ctx);
-  ctx.restore();
-}
 
 /**
  * 焼き付けの表の鍵を作る。
@@ -44,12 +29,15 @@ export class PersonPainter {
    * 焼き付けを作る。
    * @param {number[]} looks 焼き付ける見た目の番号の一覧
    * @param {string[]} poseKeys 焼き付ける動きの鍵の一覧（PERSON_POSES の鍵）
+   * @param {{ scale?: number }} [options] `scale` は焼き付けと描く位置の倍率（整数。既定は PIXEL.scale）
    * @throws {Error} PERSON_POSES に無い鍵のとき
    */
-  constructor(looks, poseKeys) {
+  constructor(looks, poseKeys, { scale = PIXEL.scale } = {}) {
+    /** @type {number} 焼き付けと描く位置の倍率 */
+    this.scale = scale;
     /** @type {Map<string, { draw(ctx: CanvasRenderingContext2D): void, dispose(): void }>} 鍵 → 焼き付け */
     this.baked = new Map();
-    this.marker = bakePixelArt(PLAYER_MARKER, PLAYER_MARKER_PALETTE);
+    this.marker = bakePixelArt(PLAYER_MARKER, PLAYER_MARKER_PALETTE, { scale });
     const uniqueLooks = [...new Set(looks)];
     for (const look of uniqueLooks) {
       const palette = lookPalette(look);
@@ -60,8 +48,8 @@ export class PersonPainter {
         const pose = PERSON_POSES[poseKey];
         const frames = Array.isArray(pose) ? pose : [pose];
         frames.forEach((art, frame) => {
-          this.baked.set(bakeKey(look, poseKey, frame, 'right'), bakePixelArt(art, palette));
-          this.baked.set(bakeKey(look, poseKey, frame, 'left'), bakePixelArt(art, palette, { flip: true }));
+          this.baked.set(bakeKey(look, poseKey, frame, 'right'), bakePixelArt(art, palette, { scale }));
+          this.baked.set(bakeKey(look, poseKey, frame, 'left'), bakePixelArt(art, palette, { flip: true, scale }));
         });
       }
     }
@@ -71,7 +59,7 @@ export class PersonPainter {
    * 人1人を街のドット座標の足元の位置に描く。moving なら歩きのコマ、止まっていれば待機。
    * 歩きのコマは Math.floor(person.walked / PERSON_VIEW.stepDots) % 2。向きは person.facing。
    * isPlayer なら体より先に足元の目印を、輪の中央が足元の点に合うように描く（向きで変えない）。
-   * 人の状態は読むだけ。位置は Math.round した街のドットからカメラを引いて PIXEL.scale を掛ける。
+   * 人の状態は読むだけ。位置は Math.round した街のドットからカメラを引いて this.scale を掛ける（drawBakedAt）。
    * @param {CanvasRenderingContext2D} ctx 描く先
    * @param {{ x: number, y: number, facing: string, moving: boolean, walked: number, look: number }} person 人の状態（読むだけ）
    * @param {{ x: number, y: number }} cam カメラの位置（整数ドット）
@@ -80,12 +68,11 @@ export class PersonPainter {
    * @throws {Error} 焼き付けていない見た目・動きのとき
    */
   drawPerson(ctx, person, cam, isPlayer) {
-    const px = (Math.round(person.x) - cam.x) * PIXEL.scale;
-    const py = (Math.round(person.y) - cam.y) * PIXEL.scale;
-    if (isPlayer) drawBakedAt(ctx, this.marker, px, py);
+    const options = { cam, scale: this.scale };
+    if (isPlayer) drawBakedAt(ctx, this.marker, person.x, person.y, options);
     const poseKey = person.moving ? 'walk' : 'idle';
     const frame = person.moving ? Math.floor(person.walked / PERSON_VIEW.stepDots) % 2 : 0;
-    drawBakedAt(ctx, this.find(person.look, poseKey, frame, person.facing), px, py);
+    drawBakedAt(ctx, this.find(person.look, poseKey, frame, person.facing), person.x, person.y, options);
   }
 
   /**
@@ -101,7 +88,7 @@ export class PersonPainter {
    * @throws {Error} 焼き付けていない見た目・動きのとき
    */
   drawPose(ctx, look, poseKey, frame, facing, x, y) {
-    drawBakedAt(ctx, this.find(look, poseKey, frame, facing), Math.round(x) * PIXEL.scale, Math.round(y) * PIXEL.scale);
+    drawBakedAt(ctx, this.find(look, poseKey, frame, facing), x, y, { scale: this.scale });
   }
 
   /**

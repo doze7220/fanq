@@ -1,5 +1,5 @@
 /**
- * 責務: ドット絵のデータ（パレット＋文字の並び）を、整数倍で焼き付けた絵（CanvasCache）にする。
+ * 責務: ドット絵のデータ（パレット＋文字の並び）を整数倍で焼き付けた絵（CanvasCache）にし、焼き付けをドット単位にそろえた位置に描く。
  * 描くのは CanvasCache に渡された ctx だけで、Canvas の取得・DOM には触れない。
  */
 import { CanvasCache } from 'oz';
@@ -47,7 +47,31 @@ function validateArt(art, palette) {
 }
 
 /**
- * ドット絵のデータを、パレットの色で `PIXEL.scale` 倍に焼き付ける。
+ * カメラなしの位置（画面のドット座標をそのまま使うとき）。
+ * @type {Readonly<{ x: number, y: number }>}
+ */
+export const NO_CAMERA = Object.freeze({ x: 0, y: 0 });
+
+/**
+ * 焼き付けを、ドット座標 (x, y) を四捨五入して整数ドットにそろえ、カメラの位置を引いて `scale` を掛けた
+ * ピクセルの位置に、translate だけで描く（ctx.scale は掛けない）。
+ * `scale` は焼き付けたときの倍率と同じものを渡すこと（違う倍率を渡すと位置がずれる）。
+ * @param {CanvasRenderingContext2D} ctx 描く先
+ * @param {{ draw(ctx: CanvasRenderingContext2D): void }} baked 焼き付け
+ * @param {number} x 描く位置のドット x
+ * @param {number} y 描く位置のドット y
+ * @param {{ cam?: { x: number, y: number }, scale?: number }} [options] `cam` はカメラの位置（整数ドット、既定は NO_CAMERA）、`scale` は焼き付けの倍率（既定は PIXEL.scale）
+ * @returns {void}
+ */
+export function drawBakedAt(ctx, baked, x, y, { cam = NO_CAMERA, scale = PIXEL.scale } = {}) {
+  ctx.save();
+  ctx.translate((Math.round(x) - cam.x) * scale, (Math.round(y) - cam.y) * scale);
+  baked.draw(ctx);
+  ctx.restore();
+}
+
+/**
+ * ドット絵のデータを、パレットの色で `scale`（既定は `PIXEL.scale`）倍に焼き付ける。
  * 左右の反転（`flip`）は、描くときの `ctx.scale(-1, 1)` ではなく、焼き付けるときに各行を逆に読んで作る。
  * 描くときに拡大・反転を掛けないと、画像の1画素が画面の1画素に合い、にじまないため
  * （ENGINE_API 25章）。反転すると基準も左右が入れ替わるので、`anchor.x` は `width - anchor.x` に
@@ -56,10 +80,10 @@ function validateArt(art, palette) {
  * Engine.start の後（シーンの init）で呼び、使い終わったら `dispose()` する。
  * @param {PixelArt} art ドット絵のデータ（右向き）
  * @param {Palette} palette パレット
- * @param {{ flip?: boolean }} [options] `flip` が真なら左右逆に読む（左向きの絵）
+ * @param {{ flip?: boolean, scale?: number }} [options] `flip` が真なら左右逆に読む（左向きの絵）、`scale` は焼き付けの倍率（整数。描くときの `drawBakedAt` に同じ値を渡す）
  * @returns {BakedArt} 焼き付け
  */
-export function bakePixelArt(art, palette, { flip = false } = {}) {
+export function bakePixelArt(art, palette, { flip = false, scale = PIXEL.scale } = {}) {
   validateArt(art, palette);
   const h = art.rows.length;
   const w = art.rows[0].length;
@@ -86,6 +110,6 @@ export function bakePixelArt(art, palette, { flip = false } = {}) {
   };
   return CanvasCache.create(source, {
     bounds: { minX: -ax, minY: -ay, maxX: w - ax, maxY: h - ay },
-    scale: PIXEL.scale,
+    scale,
   });
 }
