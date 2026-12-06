@@ -1,145 +1,217 @@
-/** 責務: 当たる瞬間の解決とダメージの計算（js/rules/battleHit.js）のヒット・ガード・のけぞり・ダウンを確かめる。 */
+/** 責務: 届くかと当たる瞬間の解決・ダメージの計算（js/rules/battleHit.js）のヒット・ガード・のけぞり・よろけ・ダウンを確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FIGHTER_ACTIONS as A, createFighter, setAction } from '../js/rules/fighter.js';
+import { FIGHTER_ACTIONS as A, PUNCH_KINDS as K, createFighter, setAction } from '../js/rules/fighter.js';
 import { playerStats } from '../js/rules/fighterStats.js';
-import { resolveHit } from '../js/rules/battleHit.js';
+import { bodyGap } from '../js/rules/battleStage.js';
+import { inReach, resolveHit } from '../js/rules/battleHit.js';
 import { BATTLE, PUNCH } from '../js/tuning.js';
 
-/**
- * テスト用に戦う人を作る。
- * @param {Object} [setup] createFighter に渡す hp・stamina と、stats の上書き
- * @returns {import('../js/rules/fighter.js').Fighter} 戦う人
- */
-function make(setup = {}) {
-  return createFighter({ ...setup, stats: { ...playerStats(), ...(setup.stats ?? {}) } });
-}
+const HW = BATTLE.bodyHalfWidth;
 
 /**
- * 攻撃した側を、当たる瞬間に戻りに入った状態にする。
- * @param {import('../js/rules/fighter.js').Fighter} f 攻撃した側
- * @returns {void}
+ * テスト用に、体と体の間が gap になる二人（左が攻撃する側、右が受ける側）を作る。
+ * @param {number} gap 体と体の間（ドット）
+ * @param {Object} [attackerStats] 攻撃した側の stats の上書き
+ * @param {number} [defenderHp] 受けた側の HP
+ * @returns {{ a: import('../js/rules/fighter.js').Fighter, d: import('../js/rules/fighter.js').Fighter }} 二人
  */
-function toRecovery(f) {
-  setAction(f, A.recovery, PUNCH.recoveryMs);
+function pair(gap, attackerStats = {}, defenderHp) {
+  const a = createFighter({ stats: { ...playerStats(), ...attackerStats } }, 100, 1);
+  const d = createFighter({ stats: playerStats(), hp: defenderHp }, 100 + gap + 2 * HW, -1);
+  setAction(a, A.recovery, PUNCH[K.jab].recoveryMs);
+  return { a, d };
 }
 
-test('ガード中の相手は HP もスタミナも減らない', () => {
-  const a = make();
-  const d = make();
-  setAction(d, A.guard, null);
-  toRecovery(a);
-  const r = resolveHit(a, d, 500);
-  assert.equal(r.kind, 'guard');
-  assert.equal(r.hpDamage, 0);
-  assert.equal(d.hp, d.stats.maxHp);
-  assert.equal(d.stamina, d.stats.maxStamina);
-  assert.equal(d.action, A.guard);
-  assert.deepEqual(d.struck, { kind: 'guard', atMs: 500 });
+/** ジャブも届く（体がぶつかった）間。 */
+const NEAR = 0;
+
+test('inReach は bodyGap がちょうど reach で真、少し遠いと偽', () => {
+  for (const kind of [K.jab, K.straight]) {
+    const { a, d } = pair(PUNCH[kind].reach);
+    assert.equal(bodyGap(a, d), PUNCH[kind].reach);
+    assert.equal(inReach(a, d, kind), true);
+    d.x += 0.01;
+    assert.equal(inReach(a, d, kind), false);
+  }
 });
 
-test('ヒットで HP が damage × power の丸めだけ減る（power を変えた人で確かめる）', () => {
-  for (const power of [0.8, 1, 1.25]) {
-    const a = make({ stats: { power } });
-    const d = make();
-    toRecovery(a);
-    const r = resolveHit(a, d, 0);
-    const expected = Math.max(BATTLE.minDamage, Math.round(PUNCH.damage * power));
-    assert.equal(r.kind, 'hit');
-    assert.equal(r.hpDamage, expected);
-    assert.equal(d.hp, d.stats.maxHp - expected);
+test('ジャブの届かずストレートの届く距離では、ジャブは偽・ストレートは真', () => {
+  const { a, d } = pair(PUNCH[K.straight].reach);
+  assert.equal(inReach(a, d, K.jab), false);
+  assert.equal(inReach(a, d, K.straight), true);
+});
+
+test('inReach は左右を入れ替えても同じで、二人を書き換えない', () => {
+  const { a, d } = pair(PUNCH[K.jab].reach);
+  const before = JSON.stringify([a, d]);
+  assert.equal(inReach(a, d, K.jab), true);
+  assert.equal(inReach(d, a, K.jab), true);
+  assert.equal(JSON.stringify([a, d]), before);
+  d.x += 1;
+  assert.equal(inReach(a, d, K.jab), inReach(d, a, K.jab));
+});
+
+test('届く距離の外は miss で、HP・動き・struck が変わらない', () => {
+  const { a, d } = pair(PUNCH[K.straight].reach + 1);
+  const before = JSON.stringify(d);
+  const r = resolveHit(a, d, K.straight, 500);
+  assert.deepEqual(r, { kind: 'miss', hpDamage: 0 });
+  assert.equal(JSON.stringify(d), before);
+  assert.equal(d.struck, null);
+});
+
+test('ジャブの届かない距離でもストレートは当たる', () => {
+  const { a, d } = pair(PUNCH[K.straight].reach);
+  assert.equal(resolveHit(a, d, K.jab, 0).kind, 'miss');
+  assert.equal(resolveHit(a, d, K.straight, 0).kind, 'hit');
+});
+
+test('ダメージは damage × power の四捨五入で、パンチの種類ごとに変わる（power を変えて確かめる）', () => {
+  for (const kind of [K.jab, K.straight]) {
+    for (const power of [0.8, 1, 1.25]) {
+      const { a, d } = pair(NEAR, { power });
+      const r = resolveHit(a, d, kind, 0);
+      const expected = Math.max(BATTLE.minDamage, Math.round(PUNCH[kind].damage * power));
+      assert.equal(r.kind, 'hit');
+      assert.equal(r.hpDamage, expected);
+      assert.equal(d.hp, d.stats.maxHp - expected);
+    }
   }
 });
 
 test('ダメージは minDamage を下限にする', () => {
-  const a = make({ stats: { power: 0.01 } });
-  const d = make();
-  toRecovery(a);
-  resolveHit(a, d, 0);
+  const { a, d } = pair(NEAR, { power: 0.001 });
+  resolveHit(a, d, K.jab, 0);
   assert.equal(d.hp, d.stats.maxHp - BATTLE.minDamage);
 });
 
-test('待機・振りかぶり・戻りで受けるとのけぞる（長さは flinchMs）', () => {
-  for (const action of [A.idle, A.windup, A.recovery]) {
-    const a = make();
-    const d = make();
-    if (action !== A.idle) setAction(d, action, action === A.recovery ? PUNCH.recoveryMs : null);
-    toRecovery(a);
-    resolveHit(a, d, 0);
+test('ヒットでのけぞる（長さは flinchMs）。出の途中ならそのパンチは消える', () => {
+  for (const action of [A.idle, A.walk, A.extend, A.recovery]) {
+    const { a, d } = pair(NEAR);
+    if (action === A.extend || action === A.recovery) {
+      d.punch = K.jab;
+      setAction(d, action, 100);
+    } else if (action === A.walk) {
+      setAction(d, action, null);
+    }
+    resolveHit(a, d, K.jab, 0);
     assert.equal(d.action, A.flinch);
     assert.equal(d.actionLengthMs, BATTLE.flinchMs);
     assert.equal(d.actionMs, 0);
+    assert.equal(d.punch, null);
   }
 });
 
-test('振りかぶりの途中で受けるとサイクルが消え、払ったスタミナは戻らない', () => {
-  const a = make();
-  const d = make({ stamina: 50 });
-  setAction(d, A.windup, null);
-  d.mashCount = 3;
-  toRecovery(a);
-  resolveHit(a, d, 0);
-  assert.equal(d.action, A.flinch);
-  assert.equal(d.mashCount, 0);
-  assert.equal(d.stamina, 50);
+test('振りかぶり中に受けるとよろけ（長さ staggerMs・ダメージ倍・punch が null）', () => {
+  for (const power of [0.8, 1, 1.25]) {
+    const { a, d } = pair(NEAR, { power });
+    d.punch = K.straight;
+    setAction(d, A.windup, PUNCH[K.straight].windupMs);
+    const r = resolveHit(a, d, K.jab, 0);
+    // punchDamage と同じ式（丸めの位置を含む）で期待値を作る
+    const expected = Math.max(
+      BATTLE.minDamage,
+      Math.round(PUNCH[K.jab].damage * power * BATTLE.staggerDamageRatio),
+    );
+    assert.equal(r.kind, 'hit');
+    assert.equal(r.hpDamage, expected);
+    assert.equal(d.hp, d.stats.maxHp - expected);
+    assert.equal(d.action, A.stagger);
+    assert.equal(d.actionLengthMs, BATTLE.staggerMs);
+    assert.equal(d.actionMs, 0);
+    assert.equal(d.punch, null);
+  }
 });
 
-test('すでにのけぞり中なら残りと新しい長さの長い方になる', () => {
-  const a = make();
-  const d = make();
-  setAction(d, A.flinch, BATTLE.flinchMs);
-  d.actionMs = 100;
-  toRecovery(a);
-  resolveHit(a, d, 0);
-  assert.equal(d.action, A.flinch);
-  assert.equal(d.actionLengthMs, BATTLE.flinchMs);
-  assert.equal(d.actionMs, 0);
+test('のけぞり・よろけ中のヒットは HP が減り、動きはそのままで長さは残りと flinchMs の長い方', () => {
+  for (const action of [A.flinch, A.stagger]) {
+    const { a, d } = pair(NEAR);
+    setAction(d, action, BATTLE.staggerMs);
+    d.actionMs = 100;
+    const r = resolveHit(a, d, K.jab, 0);
+    assert.equal(r.kind, 'hit');
+    assert.equal(r.hpDamage, Math.max(BATTLE.minDamage, Math.round(PUNCH[K.jab].damage * a.stats.power)));
+    assert.equal(d.action, action);
+    assert.equal(d.actionLengthMs, Math.max(BATTLE.staggerMs - 100, BATTLE.flinchMs));
+    assert.equal(d.actionMs, 0);
 
-  const b = make();
-  const e = make();
-  setAction(e, A.flinch, BATTLE.flinchMs * 3);
-  e.actionMs = 100;
-  toRecovery(b);
-  resolveHit(b, e, 0);
-  assert.equal(e.actionLengthMs, BATTLE.flinchMs * 3 - 100);
-});
-
-test('息切れ中に受けると HP は減り、息切れのまま', () => {
-  const a = make();
-  const d = make();
-  setAction(d, A.winded, BATTLE.windedMs);
-  d.actionMs = 300;
-  toRecovery(a);
-  const r = resolveHit(a, d, 0);
-  assert.equal(r.kind, 'hit');
-  assert.ok(d.hp < d.stats.maxHp);
-  assert.equal(d.action, A.winded);
-  assert.equal(d.actionLengthMs, BATTLE.windedMs);
-  assert.equal(d.actionMs, 300);
+    const e = pair(NEAR).d;
+    const b = pair(NEAR).a;
+    setAction(e, action, BATTLE.flinchMs);
+    e.actionMs = BATTLE.flinchMs - 10;
+    resolveHit(b, e, K.jab, 0);
+    assert.equal(e.action, action);
+    assert.equal(e.actionLengthMs, BATTLE.flinchMs);
+  }
 });
 
 test('HP が 0 になるとダウンする', () => {
-  const a = make();
-  const d = make({ hp: 1 });
-  toRecovery(a);
-  resolveHit(a, d, 0);
+  const { a, d } = pair(NEAR, {}, 1);
+  resolveHit(a, d, K.jab, 0);
   assert.equal(d.hp, 0);
   assert.equal(d.action, A.down);
 });
 
+test('後ろを押して idle・walk ならガード（HP は減らず guardMs の硬直・struck が guard）', () => {
+  for (const action of [A.idle, A.walk]) {
+    const { a, d } = pair(NEAR);
+    if (action === A.walk) setAction(d, action, null);
+    d.holdingBack = true;
+    const r = resolveHit(a, d, K.straight, 700);
+    assert.deepEqual(r, { kind: 'guard', hpDamage: 0 });
+    assert.equal(d.hp, d.stats.maxHp);
+    assert.equal(d.action, A.guard);
+    assert.equal(d.actionLengthMs, BATTLE.guardMs);
+    assert.equal(d.actionMs, 0);
+    assert.deepEqual(d.struck, { kind: 'guard', atMs: 700 });
+  }
+});
+
+test('後ろを押していなければヒットする', () => {
+  const { a, d } = pair(NEAR);
+  d.holdingBack = false;
+  assert.equal(resolveHit(a, d, K.jab, 0).kind, 'hit');
+});
+
+test('ガードの硬直中は後ろを押していなくてもガードで、長さは残りと guardMs の長い方', () => {
+  const { a, d } = pair(NEAR);
+  setAction(d, A.guard, BATTLE.guardMs * 3);
+  d.actionMs = 100;
+  d.holdingBack = false;
+  const r = resolveHit(a, d, K.jab, 0);
+  assert.equal(r.kind, 'guard');
+  assert.equal(d.hp, d.stats.maxHp);
+  assert.equal(d.actionLengthMs, BATTLE.guardMs * 3 - 100);
+  assert.equal(d.actionMs, 0);
+
+  const { a: b, d: e } = pair(NEAR);
+  setAction(e, A.guard, BATTLE.guardMs);
+  e.actionMs = BATTLE.guardMs - 10;
+  resolveHit(b, e, K.jab, 0);
+  assert.equal(e.actionLengthMs, BATTLE.guardMs);
+});
+
+test('パンチの間・のけぞり・よろけの間は holdingBack が真でもヒットする', () => {
+  for (const action of [A.windup, A.extend, A.recovery, A.flinch, A.stagger]) {
+    const { a, d } = pair(NEAR);
+    setAction(d, action, 1000);
+    d.holdingBack = true;
+    const r = resolveHit(a, d, K.jab, 0);
+    assert.equal(r.kind, 'hit', action);
+    assert.ok(d.hp < d.stats.maxHp);
+  }
+});
+
 test('ヒットの struck が { kind, atMs } で入る', () => {
-  const a = make();
-  const d = make();
-  toRecovery(a);
-  resolveHit(a, d, 1234);
+  const { a, d } = pair(NEAR);
+  resolveHit(a, d, K.jab, 1234);
   assert.deepEqual(d.struck, { kind: 'hit', atMs: 1234 });
 });
 
 test('攻撃した側の状態は変わらない', () => {
-  const a = make();
-  const d = make();
-  toRecovery(a);
+  const { a, d } = pair(NEAR);
   const before = JSON.stringify(a);
-  resolveHit(a, d, 0);
+  resolveHit(a, d, K.straight, 0);
   assert.equal(JSON.stringify(a), before);
 });
