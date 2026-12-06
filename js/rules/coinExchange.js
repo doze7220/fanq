@@ -1,0 +1,283 @@
+/**
+ * 責務: コインのやり取り（見せる人と見せられる人）の状態と1ティック分の進行、見せる相手の選び方、ファイトを受ける条件、NPC が見せてくる判断、コインの受け渡し。
+ * 所持コインを増減させるのは settleCoins だけ、受ける条件は canAcceptFight だけ、コインを出せるかは hasCoin だけで判定する（ほかで数え直さない）。
+ */
+import { COIN } from '../tuning.js';
+import { faceToward } from './people.js';
+
+// このファイルはプレイヤーを知らない。見せられた人が自分で答えを決めるか（NPC）、答えを待つか（プレイヤー）は、
+// オファーの autoAnswer で決まる。NPC 同士のやり取りにも同じ形で使える。
+
+/**
+ * オファーの段階。
+ * approach: 見せる人が見せられる人の横へ近づいている途中（頭上のコインは出ない。見せる人だけがやり取りの途中）／
+ * asking: コインを見せて、見せられた人の答えを待っている／accepted: 受けた（戦闘へ入る前）／
+ * fighting: 戦闘の最中／declined: 断った（断った印を出している間）。
+ * @type {Readonly<{approach: string, asking: string, accepted: string, fighting: string, declined: string}>}
+ */
+export const OFFER_PHASES = Object.freeze({
+  approach: 'approach',
+  asking: 'asking',
+  accepted: 'accepted',
+  fighting: 'fighting',
+  declined: 'declined',
+});
+
+/**
+ * 戦う人としての街の人（コインのやり取りが読む項目）。
+ * @typedef {import('./people.js').Person & { stats: {maxHp: number, maxStamina: number}, hp: number, stamina: number, coins: number }} Fighter
+ */
+
+/**
+ * オファー（コインを見せる1回分）。from が見せる人、to が見せられる人。
+ * @typedef {object} Offer
+ * @property {Fighter} from 見せる人
+ * @property {Fighter} to 見せられる人
+ * @property {string} phase OFFER_PHASES の値
+ * @property {number} leftMs 段階の残り時間（ミリ秒。asking は答えを待つ残り、declined は印を出す残り）
+ * @property {boolean} autoAnswer 真なら見せられた人が自分で決める（NPC）。偽なら答えを待つ（プレイヤー）
+ * @property {number} approachMs approach の間に歩いた時間（ミリ秒）
+ */
+
+/**
+ * しばらく見せない組。組の向きは見ない。
+ * @typedef {object} Cooldown
+ * @property {number} aId 一方の人の id
+ * @property {number} bId もう一方の人の id
+ * @property {number} leftMs 残り時間（ミリ秒）
+ */
+
+/**
+ * コインのやり取りの状態。
+ * @typedef {object} CoinExchange
+ * @property {Offer[]} offers いまのオファー
+ * @property {Cooldown[]} cooldowns しばらく見せない組
+ */
+
+/**
+ * コインのやり取りの状態を作る。
+ * @returns {CoinExchange} 空の状態
+ */
+export function createCoinExchange() {
+  return { offers: [], cooldowns: [] };
+}
+
+/**
+ * コインを出せるか（所持コインが1枚以上）。コインを出せるかの判定はここだけで行う。
+ * @param {{coins: number}} person 人
+ * @returns {boolean} 出せるなら真
+ */
+export function hasCoin(person) {
+  return person.coins >= 1;
+}
+
+/**
+ * ファイトを受ける条件（HP・スタミナが割合以上で、コインを出せる。ちょうど割合は受ける）。受ける条件の判定はここだけで行う。
+ * @param {Fighter} person 人
+ * @returns {boolean} 受けられるなら真
+ */
+export function canAcceptFight(person) {
+  return person.hp >= person.stats.maxHp * COIN.acceptHpRatio
+    && person.stamina >= person.stats.maxStamina * COIN.acceptStaminaRatio
+    && hasCoin(person);
+}
+
+/**
+ * やり取りの途中か。見せる側として何かのオファーがある、または見せられる側で approach 以外のオファーがあれば真。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} person 人
+ * @returns {boolean} 途中なら真
+ */
+export function isEngaged(ex, person) {
+  return ex.offers.some((o) => o.from === person || (o.to === person && o.phase !== OFFER_PHASES.approach));
+}
+
+/**
+ * person が近づいている途中の相手を返す。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} person 近づいている人
+ * @returns {Fighter|null} 近づいている相手。近づいていなければ null
+ */
+export function approachingTo(ex, person) {
+  const offer = ex.offers.find((o) => o.from === person && o.phase === OFFER_PHASES.approach);
+  return offer ? offer.to : null;
+}
+
+/**
+ * shower が向いている側で一番近い、見せられる人を選ぶ。向きは person.facing（dx === 0 はどちらでもない）。
+ * 範囲は COIN.showRangeDots・showRangeYDots。やり取りの途中の人は選べない（shower に近づいてきている人は選べる）。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter[]} people 街の人
+ * @param {Fighter} shower 見せる人
+ * @returns {Fighter|null} 相手。いなければ null
+ */
+export function pickShowTarget(ex, people, shower) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const p of people) {
+    if (p === shower) continue;
+    const dx = p.x - shower.x;
+    const dy = p.y - shower.y;
+    const sideOk = shower.facing === 'right' ? dx > 0 : dx < 0;
+    if (!sideOk) continue;
+    if (Math.abs(dx) > COIN.showRangeDots || Math.abs(dy) > COIN.showRangeYDots) continue;
+    if (isEngaged(ex, p) && approachingTo(ex, p) !== shower) continue;
+    const dist = Math.hypot(dx, dy);
+    if (dist < bestDist) {
+      best = p;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/**
+ * オファーを取り除く。
+ * @param {CoinExchange} ex 状態
+ * @param {Offer} offer 取り除くオファー
+ * @returns {void}
+ */
+function removeOffer(ex, offer) {
+  const i = ex.offers.indexOf(offer);
+  if (i >= 0) ex.offers.splice(i, 1);
+}
+
+/**
+ * 二人の組にしばらく見せない時間を付ける。同じ組（向きは見ない）が既にあれば、残りを置き換える（2つ持たない）。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} a 一方の人
+ * @param {Fighter} b もう一方の人
+ * @param {number} ms 長さ（ミリ秒）
+ * @returns {void}
+ */
+function setCooldown(ex, a, b, ms) {
+  const found = ex.cooldowns.find((c) => (c.aId === a.id && c.bId === b.id) || (c.aId === b.id && c.bId === a.id));
+  if (found) {
+    found.leftMs = ms;
+    return;
+  }
+  ex.cooldowns.push({ aId: a.id, bId: b.id, leftMs: ms });
+}
+
+/**
+ * 断る。断った印を出す時間を置き、二人の組にしばらく見せない時間（COIN.refuseCooldownMs）を付ける。
+ * @param {CoinExchange} ex 状態
+ * @param {Offer} offer 断るオファー
+ * @returns {void}
+ */
+function declineOffer(ex, offer) {
+  offer.phase = OFFER_PHASES.declined;
+  offer.leftMs = COIN.refuseShowMs;
+  setCooldown(ex, offer.from, offer.to, COIN.refuseCooldownMs);
+}
+
+/**
+ * shower が向いている側の相手にコインを見せる。コインを出せない・やり取りの途中・相手がいないときは何も起きず null。
+ * 見せたら、shower に近づいてきていた approach のオファーを取り除き、見せられた人を shower の側に向ける。
+ * プレイヤーが見せるときは autoAnswer を真にする（相手の NPC が自分で決める）。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter[]} people 街の人
+ * @param {Fighter} shower 見せる人
+ * @param {{autoAnswer: boolean}} options autoAnswer: 見せられた人が自分で決めるか
+ * @returns {Offer|null} 作ったオファー。何も起きなければ null
+ */
+export function showCoin(ex, people, shower, { autoAnswer }) {
+  if (!hasCoin(shower) || isEngaged(ex, shower)) return null;
+  const target = pickShowTarget(ex, people, shower);
+  if (target === null) return null;
+  ex.offers = ex.offers.filter((o) => !(o.to === shower && o.phase === OFFER_PHASES.approach));
+  const offer = {
+    from: shower,
+    to: target,
+    phase: OFFER_PHASES.asking,
+    leftMs: autoAnswer ? COIN.decideMs : COIN.answerMs,
+    autoAnswer,
+    approachMs: 0,
+  };
+  ex.offers.push(offer);
+  faceToward(target, shower.x);
+  return offer;
+}
+
+/**
+ * person が見せられて答えを待っているオファー（asking で to が person）を返す。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} person 見せられた人
+ * @returns {Offer|null} オファー。無ければ null
+ */
+export function askedBy(ex, person) {
+  return ex.offers.find((o) => o.phase === OFFER_PHASES.asking && o.to === person) ?? null;
+}
+
+/**
+ * 見せられた人の答えを通す。受けるにはコインを出せること。断ると断った印としばらく見せない時間が付く。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} person 答える人
+ * @param {boolean} accept 真なら受ける、偽なら断る
+ * @returns {boolean} 答えが通ったら真（見せられていない・コインが無くて受けられないときは偽）
+ */
+export function answerOffer(ex, person, accept) {
+  const offer = askedBy(ex, person);
+  if (offer === null) return false;
+  if (accept) {
+    if (!hasCoin(person)) return false;
+    offer.phase = OFFER_PHASES.accepted;
+    return true;
+  }
+  declineOffer(ex, offer);
+  return true;
+}
+
+/**
+ * 人の頭上に出す印の種類を返す。asking は from に 'coin'、accepted・fighting は from と to に 'coin'、
+ * declined は to（断った人）に 'refuse'。approach と、やり取りの途中でない人は null。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} person 人
+ * @returns {'coin'|'refuse'|null} 印の種類
+ */
+export function markOf(ex, person) {
+  for (const o of ex.offers) {
+    if (o.phase === OFFER_PHASES.asking && o.from === person) return 'coin';
+    if ((o.phase === OFFER_PHASES.accepted || o.phase === OFFER_PHASES.fighting) && (o.from === person || o.to === person)) return 'coin';
+    if (o.phase === OFFER_PHASES.declined && o.to === person) return 'refuse';
+  }
+  return null;
+}
+
+/**
+ * コインの受け渡し。二人が1枚ずつ出したものを勝った側がもらう（勝った側 +1、負けた側 −1）。
+ * 所持コインを増減させるのはここだけ。呼ぶのは endFight だけ（引き分けは呼ばない）。
+ * @param {Fighter} winner 勝った人
+ * @param {Fighter} loser 負けた人
+ * @returns {void}
+ */
+export function settleCoins(winner, loser) {
+  winner.coins += 1;
+  loser.coins -= 1;
+}
+
+/**
+ * 戦闘に入ったことにする（accepted を fighting にする。同じオファーを二度返さないため）。
+ * @param {CoinExchange} ex 状態
+ * @param {Offer} offer 戦うオファー
+ * @returns {void}
+ */
+export function beginFight(ex, offer) {
+  offer.phase = OFFER_PHASES.fighting;
+}
+
+/**
+ * 戦闘の終わり。勝者がいれば settleCoins を呼び、オファーを取り除き、組に COIN.rematchCooldownMs のしばらく見せない時間を付ける。
+ * 呼ぶのは街のルールの戦闘の結果の受け取り（town.js の endPlayerFight）だけ。
+ * @param {CoinExchange} ex 状態
+ * @param {Offer} offer 終わったオファー
+ * @param {Fighter|null} winner 勝った人（引き分けは null。コインは増減しない）
+ * @returns {void}
+ */
+export function endFight(ex, offer, winner) {
+  if (winner !== null) {
+    settleCoins(winner, winner === offer.from ? offer.to : offer.from);
+  }
+  removeOffer(ex, offer);
+  setCooldown(ex, offer.from, offer.to, COIN.rematchCooldownMs);
+}
