@@ -333,7 +333,7 @@ export const BATTLE_VIEW = Object.freeze({
 
 /**
  * コインのやり取りの調整用の数値。値は初期値で、遊びながら変える。
- * @type {{ startCoins: number, wakeCoins: number, showRangeDots: number, showRangeYDots: number, decideMs: number, refuseShowMs: number, acceptHpRatio: number, acceptStaminaRatio: number, noticeDots: number, challengePerSec: number, approachGapDots: number, approachStopDots: number, approachMaxMs: number, answerMs: number, refuseCooldownMs: number, rematchCooldownMs: number }}
+ * @type {{ startCoins: number, wakeCoins: number, showRangeDots: number, showRangeYDots: number, decideMs: number, refuseShowMs: number, acceptHpRatio: number, acceptStaminaRatio: number, noticeDots: number, challengePerSec: number, npcChallengePerSec: number, approachGapDots: number, approachStopDots: number, approachMaxMs: number, answerMs: number, refuseCooldownMs: number, rematchCooldownMs: number }}
  */
 export const COIN = Object.freeze({
   /** 開始時の所持コイン（枚。プレイヤーも NPC も）。 */
@@ -356,6 +356,8 @@ export const COIN = Object.freeze({
   noticeDots: 96,
   /** 近くにいて受けられる NPC 1人あたり、1秒に見せてくる見込みの回数（1ティックの確率は challengePerSec × dt / 1000）。 */
   challengePerSec: 0.05,
+  /** NPC が近くの NPC に見せに行く、組ごとの1秒あたりの確率（1ティックの確率は npcChallengePerSec × dt / 1000）。プレイヤーに見せてくる challengePerSec とは別。 */
+  npcChallengePerSec: 0.01,
   /** 近づいて止まる点の、相手からの横の距離（ドット）。 */
   approachGapDots: 16,
   /** 相手との距離がこれ以下なら着いたとする（ドット）。approachGapDots より大きくする。 */
@@ -394,7 +396,7 @@ export const COIN_VIEW = Object.freeze({
 
 /**
  * 街の画面の表示（プレイヤーの HP・スタミナ・所持コインと案内）の数値。
- * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number, hintPad: number, clockTextSize: number, clockMinuteStep: number }}
+ * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number, hintPad: number, clockTextSize: number, clockMinuteStep: number, rankTextSize: number }}
  */
 export const TOWN_HUD = Object.freeze({
   /** 画面の左上の余白（論理座標のピクセル）。 */
@@ -423,6 +425,86 @@ export const TOWN_HUD = Object.freeze({
   clockTextSize: 24,
   /** 時刻の表示で分を丸める刻み（分。10 なら 7:30、7:40 のように10分ごと）。 */
   clockMinuteStep: 10,
+  /** プレイヤーの今の順位（「21位 / 21人」）の文字の大きさ（論理座標のピクセル）。 */
+  rankTextSize: 20,
+});
+
+/**
+ * NPC の名前（カタカナ）の作り方の数値。js/rules/npcNames.js の rollNpcNames が使う。
+ * @type {{ minChars: number, maxChars: number, maxTries: number }}
+ */
+export const NPC_NAME = Object.freeze({
+  /** 名前の文字数の最小（文字）。 */
+  minChars: 2,
+  /** 名前の文字数の最大（文字）。 */
+  maxChars: 4,
+  /** 重ならない名前を引き直す回数の合計の上限（超えたらエラー。起きないことの守り）。 */
+  maxTries: 1000,
+});
+
+/**
+ * プレイヤーが1位になったときの表示（「1位になった！」）の数値。
+ * @type {{ showMs: number, textSize: number, centerY: number }}
+ */
+export const TOP_RANK_VIEW = Object.freeze({
+  /** 表示を出しておく時間（ミリ秒）。 */
+  showMs: 3000,
+  /** 文字の大きさ（論理座標のピクセル）。 */
+  textSize: 48,
+  /** 文字の中心の y（論理座標のピクセル。画面の上寄り）。 */
+  centerY: 150,
+});
+
+/**
+ * ランキング画面の表の配置の数値（論理座標のピクセル）。
+ * 21行が収まる条件：margin + titleHeight + (1 + 21) × rowHeight ≤ SCREEN.height − margin（初期値で 10 + 32 + 22 × 21 = 504 ≤ 530）。
+ * @type {{ margin: number, titleTextSize: number, titleHeight: number, textSize: number, rowHeight: number, panelWidth: number, columns: { rank: number, name: number, wins: number, losses: number, coins: number } }}
+ */
+export const RANKING_VIEW = Object.freeze({
+  /** 画面の上下の余白。 */
+  margin: 10,
+  /** 題の文字の大きさ。 */
+  titleTextSize: 24,
+  /** 題の行の高さ。 */
+  titleHeight: 32,
+  /** 見出しと行の文字の大きさ。 */
+  textSize: 16,
+  /** 見出しと各行の高さ。 */
+  rowHeight: 21,
+  /** 表のパネルの幅（画面の左右中央に置く）。 */
+  panelWidth: 560,
+  /** 各列の文字の位置（パネルの左端からの距離）。 */
+  columns: Object.freeze({
+    /** 順位の列。 */
+    rank: 24,
+    /** 名前の列。 */
+    name: 100,
+    /** 勝ち数の列。 */
+    wins: 330,
+    /** 負け数の列。 */
+    losses: 410,
+    /** 所持コインの列。 */
+    coins: 490,
+  }),
+});
+
+/**
+ * 街の上で NPC 同士が戦っているときの表示（頭上の HP バーと火花）の数値（ドット。街の倍率で描く）。
+ * @type {{ barWidthDots: number, barHeightDots: number, barLiftDots: number, sparkMs: number, sparkDots: number, sparkLiftDots: number }}
+ */
+export const STREET_FIGHT_VIEW = Object.freeze({
+  /** HP バーの幅（ドット）。 */
+  barWidthDots: 16,
+  /** HP バーの高さ（ドット）。 */
+  barHeightDots: 2,
+  /** 足元から HP バーの下端までの高さ（ドット）。 */
+  barLiftDots: 38,
+  /** 当たりの火花を出しておく時間（ミリ秒。試合の経過時間で数える）。 */
+  sparkMs: 300,
+  /** 火花の四角の1辺（ドット）。 */
+  sparkDots: 2,
+  /** 足元から火花の中心までの高さ（ドット。体の高さ）。 */
+  sparkLiftDots: 18,
 });
 
 /**

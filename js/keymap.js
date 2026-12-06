@@ -88,6 +88,16 @@ export const COIN_KEYS = Object.freeze({
 });
 
 /**
+ * 街でランキング画面を開け閉めするキー。DEBUG_KEYS.battleRetry とは別の項目
+ * （同じ Enter だが、使う場面（街／開発用の戦闘）が重ならない）。
+ * @type {{ toggle: string[] }}
+ */
+export const RANKING_KEYS = Object.freeze({
+  /** ランキング画面を開く・閉じるキー（Enter）。 */
+  toggle: Object.freeze(['Enter']),
+});
+
+/**
  * 街で食べる・寝るのキー（Z）。入口で食べる・寝るができないときはコインを見せる・受ける
  * （どちらにするかは js/rules/town.js の playerAct が決める）。
  * COIN_KEYS.present と同じキーを含むので、シーンは先にこちらを見る。
