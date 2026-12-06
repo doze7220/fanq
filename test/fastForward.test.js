@@ -1,0 +1,185 @@
+/**
+ * 責務: 描画なしの早回し（js/rules/fastForward.js）が、ふだんの stepTown を刻みでくり返して、ちょうどの時刻に着くこと
+ * （24時間・刻みで割り切れない時間・食べる・寝る・暗転の戻る時刻・いないときは何もしない・同じ種で同じ結果）を確かめる。
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CLOCK, COIN, LIVING } from '../js/tuning.js';
+import { TOWN_MAP } from '../js/rules/townMap.js';
+import { canStand } from '../js/rules/walkable.js';
+import { PERIODS, HOUR_MS, hoursToMs } from '../js/rules/clock.js';
+import { AWAY_REASONS, isAway, msUntilReturn } from '../js/rules/living.js';
+import {
+  createTown,
+  stepTown,
+  playerAct,
+  playerPresentCoin,
+  beginPlayerFight,
+  endPlayerFight,
+} from '../js/rules/town.js';
+import { fastForwardTown, fastForwardWhileAway } from '../js/rules/fastForward.js';
+
+/**
+ * 時刻の誤差の許容（ミリ秒）。刻みの足し算で出る浮動小数点の誤差だけを許す。
+ * @type {number}
+ */
+const EPS = 1e-6;
+
+/**
+ * 歩く向きの入力なし。
+ * @type {{ x: number, y: number }}
+ */
+const NONE = { x: 0, y: 0 };
+
+/**
+ * 時間帯の始まりから hours 時間たった時刻（0日目、ミリ秒）を返す。
+ * @param {string} period PERIODS の値
+ * @param {number} hours 始まりからの時間（ゲーム内の時間）
+ * @returns {number} 時刻（ミリ秒）
+ */
+function msInPeriod(period, hours) {
+  return hoursToMs(CLOCK.periodStartHours[period] + hours);
+}
+
+/**
+ * 人を建物の入口の点に立たせる。
+ * @param {object} town 街の状態
+ * @param {object} person 人
+ * @param {string} place 'diner' か 'motel'
+ * @returns {void}
+ */
+function standAtEntrance(town, person, place) {
+  person.x = town.map.entrances[place].x;
+  person.y = town.map.entrances[place].y;
+}
+
+/**
+ * 全員の状態（位置・HP・スタミナ・いない状態）を並べた配列にする（比べる用）。
+ * @param {object} town 街の状態
+ * @returns {object[]} 人ごとの値
+ */
+function snapshot(town) {
+  return town.people.map((p) => ({ x: p.x, y: p.y, hp: p.hp, stamina: p.stamina, away: p.away }));
+}
+
+/**
+ * HP を ratio の分だけ回復したあとの値（最大値で止まる）を返す（期待値を求める用）。
+ * @param {{ hp: number, stats: { maxHp: number } }} person 回復前の HP を持つ人
+ * @param {number} ratio 最大 HP に対する割合
+ * @returns {number} 回復後の HP
+ */
+function healedHp(person, ratio) {
+  return Math.min(person.stats.maxHp, person.hp + Math.round(person.stats.maxHp * ratio));
+}
+
+test('fastForwardTown: 24時間でちょうど dayMs 進み、NPC が動き、全員が立てる所にいて、同じ種なら同じ結果', () => {
+  const a = createTown({ seed: 7 });
+  const b = createTown({ seed: 7 });
+  const before = snapshot(a);
+  const start = a.clock.ms;
+  const advanced = fastForwardTown(a, CLOCK.dayMs);
+  fastForwardTown(b, CLOCK.dayMs);
+  assert.ok(Math.abs(a.clock.ms - (start + CLOCK.dayMs)) < EPS);
+  assert.ok(Math.abs(advanced - CLOCK.dayMs) < EPS);
+  const after = snapshot(a);
+  assert.ok(
+    after.slice(1).some((p, i) => p.x !== before[i + 1].x || p.y !== before[i + 1].y),
+    'NPC が1人も動いていない',
+  );
+  for (const p of a.people) assert.ok(canStand(a.map, p.x, p.y), `人 ${p.id} が立てない所にいる`);
+  assert.deepEqual(snapshot(b), after);
+  assert.equal(a.clock.ms, b.clock.ms);
+});
+
+test('fastForwardTown: 刻みで割り切れない時間でも、最後の刻みが短くなってちょうどの時間だけ進む。0 以下なら進まない', () => {
+  const town = createTown({ seed: 3, npcCount: 2 });
+  const start = town.clock.ms;
+  const duration = CLOCK.fastForwardStepMs * 3 + CLOCK.fastForwardStepMs / 3;
+  fastForwardTown(town, duration);
+  assert.ok(Math.abs(town.clock.ms - (start + duration)) < EPS);
+  const at = town.clock.ms;
+  assert.equal(fastForwardTown(town, 0), 0);
+  assert.equal(fastForwardTown(town, -5), 0);
+  assert.equal(town.clock.ms, at);
+});
+
+test('fastForwardWhileAway: プレイヤーがいないときは何もしない', () => {
+  const town = createTown({ seed: 3, npcCount: 2 });
+  const at = town.clock.ms;
+  const before = snapshot(town);
+  assert.equal(fastForwardWhileAway(town), 0);
+  assert.equal(town.clock.ms, at);
+  assert.deepEqual(snapshot(town), before);
+});
+
+test('食べる: 昼のダイナーの入口で playerAct → 早回しで、ちょうど1時間進み、HP が回復して入口に立ち、いない状態でない', () => {
+  for (const missing of [50, null]) {
+    const town = createTown({ seed: 2, npcCount: 3 });
+    town.clock.ms = msInPeriod(PERIODS.noon, 1);
+    // null のときは「最大値の近く」：回復の幅より小さい分だけ減らす。
+    town.player.hp = missing ?? town.player.stats.maxHp - 1;
+    standAtEntrance(town, town.player, 'diner');
+    const start = town.clock.ms;
+    const expectedHp = healedHp(town.player, LIVING.eatHealRatio);
+    playerAct(town);
+    assert.equal(town.player.away.reason, AWAY_REASONS.eat);
+    const advanced = fastForwardWhileAway(town);
+    assert.ok(Math.abs(town.clock.ms - (start + HOUR_MS * LIVING.eatHours)) < EPS);
+    assert.ok(Math.abs(advanced - HOUR_MS * LIVING.eatHours) < EPS);
+    assert.equal(town.player.hp, expectedHp);
+    if (missing === null) assert.equal(town.player.hp, town.player.stats.maxHp);
+    assert.equal(isAway(town.player), false);
+    assert.equal(town.player.x, town.map.entrances.diner.x);
+    assert.equal(town.player.y, town.map.entrances.diner.y);
+  }
+});
+
+test('寝る: 0日目の夜（21時）と翌日の夜中（1時）のモーテルの入口で playerAct → 早回しで、翌朝の始まりちょうどに HP が回復して戻る', () => {
+  const starts = [msInPeriod(PERIODS.night, 1), CLOCK.dayMs + hoursToMs(1)];
+  const morningMs = CLOCK.dayMs + CLOCK.periodStartHours.morning * HOUR_MS;
+  for (const ms of starts) {
+    const town = createTown({ seed: 4, npcCount: 3 });
+    town.clock.ms = ms;
+    town.player.hp = 10;
+    standAtEntrance(town, town.player, 'motel');
+    const expectedHp = healedHp(town.player, LIVING.sleepHealRatio);
+    playerAct(town);
+    assert.equal(town.player.away.reason, AWAY_REASONS.sleep);
+    fastForwardWhileAway(town);
+    assert.ok(Math.abs(town.clock.ms - morningMs) < EPS, `開始 ${ms}`);
+    assert.equal(town.player.hp, expectedHp);
+    assert.equal(isAway(town.player), false);
+    assert.equal(town.player.x, town.map.entrances.motel.x);
+  }
+});
+
+test('暗転: HP が0になると、早回しでちょうど24時間後にモーテルの入口で最大 HP の割合で目覚め、コインが0枚なら目覚めの1枚をもらう', () => {
+  const town = createTown({ seed: 6, npcCount: 1 });
+  const npc = town.people[1];
+  npc.x = town.player.x + COIN.showRangeDots / 4;
+  npc.y = town.player.y;
+  assert.ok(canStand(town.map, npc.x, npc.y), '隣の NPC を立てる所に置けない');
+  town.player.facing = 'right';
+  playerPresentCoin(town);
+  for (let i = 0; i < Math.ceil(COIN.decideMs / (1000 / 60)) + 1; i += 1) stepTown(town, NONE, 1000 / 60);
+  const fight = beginPlayerFight(town);
+  assert.ok(fight, '戦闘に入れていない');
+  town.player.coins = 0;
+  endPlayerFight(town, {
+    winner: null,
+    fighters: [
+      { hp: 0, stamina: 0 },
+      { hp: npc.hp, stamina: npc.stamina },
+    ],
+  });
+  assert.equal(town.player.away.reason, AWAY_REASONS.knockout);
+  const start = town.clock.ms;
+  assert.ok(msUntilReturn(town, town.player) > 0);
+  fastForwardWhileAway(town);
+  assert.ok(Math.abs(town.clock.ms - (start + HOUR_MS * LIVING.knockoutHours)) < EPS);
+  assert.equal(isAway(town.player), false);
+  assert.equal(town.player.hp, Math.round(town.player.stats.maxHp * LIVING.wakeHpRatio));
+  assert.equal(town.player.x, TOWN_MAP.entrances.motel.x);
+  assert.equal(town.player.y, TOWN_MAP.entrances.motel.y);
+  assert.equal(town.player.coins, COIN.wakeCoins);
+});
