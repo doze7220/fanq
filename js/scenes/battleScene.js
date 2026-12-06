@@ -7,7 +7,7 @@ import { BATTLE_VIEW, DEV_MASH } from '../tuning.js';
 import { LAYERS } from '../names.js';
 import { battleKeysHeld, battleMashKey } from '../keymap.js';
 import { createBattle, stepBattle, battleOutcome } from '../rules/battle.js';
-import { createAutoMash, stepAutoMash } from '../rules/autoMash.js';
+import { createAutoMash, stepAutoMashKeys } from '../rules/autoMash.js';
 import { createNpcBrain, npcBattleInput } from '../rules/npcFighting.js';
 import { createRng } from '../rules/rng.js';
 import { drawBattleBackdrop } from '../view/battleBackdrop.js';
@@ -87,9 +87,11 @@ export class BattleScene extends Scene {
    * 押した瞬間の回数は最初に回るティックに全部渡す（2つ目以降のティックの分は 0。update が回らなかった
    * フレームの分は、次に回る最初のティックまで持ち越す）。
    * ふだんは Z の押した瞬間の回数だけ（X・C の押した瞬間は捨てる。Z の押しっぱなしもオート連打にしない）。
-   * 開発モードは鍵 z・x・c ごとに、押した瞬間の回数とオート連打の回数の大きい方を使って合計する
+   * 開発モード（開発モードだけの数え方）は、z・x・c の押した瞬間の回数とオート連打の回数
+   * （stepAutoMashKeys。同時に押しっぱなしにしても一番速いキー1つの速さ）のうち一番大きいものを使う
    * （押した瞬間の1回はオート連打の押し始めの1回と同じ押下なので、足すと二重に数えてしまう）。
-   * stepAutoMash は押した回数がなくても毎ティック3つとも呼ぶ（押しっぱなしの経過を正しく数えるため）。
+   * 鍵ごとに足し合わせないので、同時押しや同じティックの複数キーでも回数は増えない。
+   * stepAutoMashKeys は押した回数がなくても毎ティック3つとも進める（押しっぱなしの経過を正しく数えるため）。
    * @param {{ z: boolean, x: boolean, c: boolean, guard: boolean }} held 各キーを押しているか
    * @param {number} dt 経過時間（ミリ秒）
    * @returns {number} このティックに押した回数（0 以上の整数）
@@ -99,10 +101,9 @@ export class BattleScene extends Scene {
     if (this.autoMash === null) {
       presses = this.pendingPresses.z;
     } else {
-      for (const key of ['z', 'x', 'c']) {
-        const auto = stepAutoMash(this.autoMash[key], held[key], DEV_MASH.perSec[key], dt);
-        presses += Math.max(this.pendingPresses[key], auto);
-      }
+      const auto = stepAutoMashKeys(this.autoMash, held, DEV_MASH.perSec, dt);
+      const pending = this.pendingPresses;
+      presses = Math.max(pending.z, pending.x, pending.c, auto);
     }
     this.pendingPresses = { z: 0, x: 0, c: 0 };
     return presses;
