@@ -447,20 +447,20 @@ export const NPC_NAME = Object.freeze({
  * @type {{ showMs: number, textSize: number, centerY: number, outlineWidth: number }}
  */
 export const TOP_RANK_VIEW = Object.freeze({
-  /** 文字の縁取りの太さ（論理座標のピクセル）。 */
-  outlineWidth: 6,
   /** 表示を出しておく時間（ミリ秒）。 */
   showMs: 3000,
   /** 文字の大きさ（論理座標のピクセル）。 */
   textSize: 48,
   /** 文字の中心の y（論理座標のピクセル。画面の上寄り）。 */
   centerY: 150,
+  /** 文字の縁取りの太さ（論理座標のピクセル）。 */
+  outlineWidth: 6,
 });
 
 /**
  * ランキング画面の表の配置の数値（論理座標のピクセル）。
  * 21行が収まる条件：margin + titleHeight + (1 + 21) × rowHeight ≤ SCREEN.height − margin（初期値で 10 + 32 + 22 × 21 = 504 ≤ 530）。
- * @type {{ margin: number, titleTextSize: number, titleHeight: number, textSize: number, rowHeight: number, panelWidth: number, columns: { rank: number, name: number, wins: number, losses: number, coins: number } }}
+ * @type {{ margin: number, titleTextSize: number, titleHeight: number, textSize: number, rowHeight: number, panelWidth: number, playerFrameWidth: number, columns: { rank: number, name: number, wins: number, losses: number, coins: number } }}
  */
 export const RANKING_VIEW = Object.freeze({
   /** 画面の上下の余白。 */
@@ -475,6 +475,8 @@ export const RANKING_VIEW = Object.freeze({
   rowHeight: 21,
   /** 表のパネルの幅（画面の左右中央に置く）。 */
   panelWidth: 560,
+  /** プレイヤーの行を囲む枠の太さ（論理座標のピクセル。枠は行の内側に描く）。 */
+  playerFrameWidth: 2,
   /** 各列の文字の位置（パネルの左端からの距離）。 */
   columns: Object.freeze({
     /** 順位の列。 */
@@ -492,7 +494,7 @@ export const RANKING_VIEW = Object.freeze({
 
 /**
  * 街の上で NPC 同士が戦っているときの表示（頭上の HP バーと火花）の数値（ドット。街の倍率で描く）。
- * @type {{ barWidthDots: number, barHeightDots: number, barLiftDots: number, sparkMs: number, sparkDots: number, sparkLiftDots: number }}
+ * @type {{ barWidthDots: number, barHeightDots: number, barLiftDots: number, sparkMs: number, sparkDots: number, sparkLiftDots: number, barFrameDots: number }}
  */
 export const STREET_FIGHT_VIEW = Object.freeze({
   /** HP バーの幅（ドット）。 */
@@ -507,6 +509,8 @@ export const STREET_FIGHT_VIEW = Object.freeze({
   sparkDots: 2,
   /** 足元から火花の中心までの高さ（ドット。体の高さ）。 */
   sparkLiftDots: 18,
+  /** HP バーの枠の太さ（ドット。バーの外側にこの分だけ広げて描く）。 */
+  barFrameDots: 1,
 });
 
 /**

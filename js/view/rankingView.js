@@ -91,8 +91,9 @@ export function drawRankingTable(ctx, rows, closeKeyLabel) {
       ctx.fillStyle = TABLE_COLORS.playerBand;
       ctx.fillRect(left, y, v.panelWidth, v.rowHeight);
       ctx.strokeStyle = TABLE_COLORS.playerFrame;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(left + 1, y + 1, v.panelWidth - 2, v.rowHeight - 2);
+      const frame = v.playerFrameWidth;
+      ctx.lineWidth = frame;
+      ctx.strokeRect(left + frame / 2, y + frame / 2, v.panelWidth - frame, v.rowHeight - frame);
     }
     ctx.fillStyle = row.isPlayer ? TABLE_COLORS.playerText : TABLE_COLORS.text;
     drawColumns(ctx, left, y, [

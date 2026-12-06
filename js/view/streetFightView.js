@@ -46,7 +46,8 @@ export function drawStreetFighter(ctx, person, fighter, nowMs, cam) {
   const ratio = fighter.stats.maxHp > 0 ? Math.max(0, Math.min(1, fighter.hp / fighter.stats.maxHp)) : 0;
   const fillW = Math.round(w * ratio);
   ctx.fillStyle = STREET_FIGHT_COLORS.barFrame;
-  ctx.fillRect((left - 1) * scale, (top - 1) * scale, (w + 2) * scale, (h + 2) * scale);
+  const f = v.barFrameDots;
+  ctx.fillRect((left - f) * scale, (top - f) * scale, (w + 2 * f) * scale, (h + 2 * f) * scale);
   ctx.fillStyle = STREET_FIGHT_COLORS.barBack;
   ctx.fillRect(left * scale, top * scale, w * scale, h * scale);
   if (fillW > 0) {
