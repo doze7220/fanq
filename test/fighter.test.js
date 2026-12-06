@@ -1,18 +1,18 @@
-/** 責務: 戦闘中の一人の状態（js/rules/fighter.js）のスタミナ・息切れ・振りかぶりとパンチの当たる瞬間・ガード・のけぞり中の入力・回復を確かめる。 */
+/** 責務: 戦闘中の一人の状態（js/rules/fighter.js）の作成・パンチの進み方・入力の受け付け・歩き・動きの移り変わりと、tuning.js の数値の関係を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FIGHTER_ACTIONS as A,
+  PUNCH_KINDS,
   NO_INPUT,
   createFighter,
   setAction,
-  drainStamina,
-  windupProgress,
+  forwardFromScreen,
   stepFighter,
-  regenStamina,
+  finishWalk,
 } from '../js/rules/fighter.js';
 import { playerStats } from '../js/rules/fighterStats.js';
-import { BATTLE, PUNCH } from '../js/tuning.js';
+import { BATTLE, PUNCH, BATTLE_VIEW } from '../js/tuning.js';
 
 /** テストの1ティックの長さ（ミリ秒）。小数の誤差が出ない値にしてある。 */
 const DT = 10;
@@ -27,220 +27,255 @@ function keys(input) {
 }
 
 /**
- * スタミナに余裕のある（息切れしない）人を作る。
- * @returns {import('../js/rules/fighter.js').Fighter} 待機の人
+ * 右向きの人を作る。
+ * @param {number} [facing] 向き
+ * @returns {import('../js/rules/fighter.js').Fighter} 立っている人
  */
-function richFighter() {
-  return createFighter({ stats: playerStats(), stamina: 10000 });
+function make(facing = 1) {
+  return createFighter({ stats: playerStats() }, 100, facing);
 }
 
 /**
- * 入力なしで当たる瞬間まで進め、かかったティックの数を返す（上限を超えたら -1）。
- * @param {import('../js/rules/fighter.js').Fighter} f 戦う人
- * @returns {number} 当たる瞬間に来たティックの数
+ * 何も押さずに、指定の時間だけティックを進める。当たる瞬間に来たパンチの種類を集めて返す。
+ * @param {import('../js/rules/fighter.js').Fighter} fighter 戦う人
+ * @param {number} ms 進める時間（ミリ秒）
+ * @returns {string[]} 当たる瞬間に来たパンチの種類
  */
-function ticksUntilHit(f) {
-  for (let i = 1; i <= 1000; i += 1) {
-    if (stepFighter(f, NO_INPUT, DT)) return i;
+function run(fighter, ms) {
+  const landed = [];
+  for (let t = 0; t < ms; t += DT) {
+    const r = stepFighter(fighter, NO_INPUT, DT);
+    if (r.landed !== null) landed.push(r.landed);
   }
-  return -1;
+  return landed;
 }
 
-test('待機で Z を1回押すと振りかぶりになり、スタミナが baseCost 減る', () => {
-  const f = richFighter();
-  assert.equal(stepFighter(f, keys({ presses: 1 }), DT), false);
-  assert.equal(f.action, A.windup);
-  assert.equal(f.mashCount, 0);
-  assert.equal(f.stamina, 10000 - PUNCH.baseCost);
-});
-
-test('押し始めの1回だけなら slowestMs 前後で当たって戻りになる', () => {
-  const f = richFighter();
-  stepFighter(f, keys({ presses: 1 }), DT);
-  const ticks = ticksUntilHit(f);
-  assert.ok(Math.abs(ticks * DT - PUNCH.slowestMs) <= DT, `ticks=${ticks}`);
-  assert.equal(f.action, A.recovery);
-  assert.equal(f.actionLengthMs, PUNCH.recoveryMs);
-});
-
-test('振りかぶりの間に押すと1回ごとに pressCost 減り、mashCount が増え、早く当たる', () => {
-  const f = richFighter();
-  stepFighter(f, keys({ presses: 1 }), DT);
-  const before = f.stamina;
-  stepFighter(f, keys({ presses: 1 }), DT);
-  assert.equal(f.mashCount, 1);
-  assert.equal(f.stamina, before - PUNCH.pressCost);
-  const ticks = ticksUntilHit(f);
-  assert.ok(ticks * DT + DT < PUNCH.slowestMs);
-  assert.equal(f.action, A.recovery);
-});
-
-test('1ティックに何回押しても fastestMs より早くは当たらない', () => {
-  const f = richFighter();
-  assert.equal(stepFighter(f, keys({ presses: 10 }), DT), false);
-  assert.equal(f.action, A.windup);
-  assert.equal(f.mashCount, 9);
-  assert.ok(windupProgress(f) >= 1);
-  let hitAtMs = null;
-  for (let i = 0; i < 100; i += 1) {
-    if (stepFighter(f, keys({ presses: 10 }), DT)) {
-      hitAtMs = (i + 1) * DT;
-      break;
-    }
-  }
-  assert.equal(hitAtMs, PUNCH.fastestMs);
-});
-
-test('windupProgress：振りかぶり以外は 0、振りかぶりは時間の分と押した1回ごとの pressGain の合計', () => {
-  const f = richFighter();
-  assert.equal(windupProgress(f), 0);
-  stepFighter(f, keys({ presses: 1 }), DT);
-  assert.equal(windupProgress(f), 0);
-  stepFighter(f, NO_INPUT, DT);
-  assert.ok(Math.abs(windupProgress(f) - DT / PUNCH.slowestMs) < 1e-9);
-  stepFighter(f, keys({ presses: 1 }), DT);
-  assert.ok(Math.abs(windupProgress(f) - (2 * DT / PUNCH.slowestMs + PUNCH.pressGain)) < 1e-9);
-  stepFighter(f, keys({ presses: 2 }), DT);
-  assert.ok(Math.abs(windupProgress(f) - (3 * DT / PUNCH.slowestMs + 3 * PUNCH.pressGain)) < 1e-9);
-  const g = richFighter();
-  setAction(g, A.recovery, PUNCH.recoveryMs);
-  assert.equal(windupProgress(g), 0);
-  setAction(g, A.guard, null);
-  assert.equal(windupProgress(g), 0);
-});
-
-test('戻りの間に押すと予約になり、戻りが終わったティックに次の振りかぶりが始まる', () => {
-  const f = richFighter();
-  stepFighter(f, keys({ presses: 10 }), DT);
-  for (let i = 0; i < 100 && f.action === A.windup; i += 1) stepFighter(f, NO_INPUT, DT);
-  assert.equal(f.action, A.recovery);
-  const before = f.stamina;
-  stepFighter(f, keys({ presses: 3 }), DT);
-  assert.equal(f.queued, true);
-  assert.equal(f.stamina, before);
-  let guardTicks = 0;
-  while (f.action === A.recovery && guardTicks < 100) {
-    stepFighter(f, NO_INPUT, DT);
-    guardTicks += 1;
-  }
-  assert.equal(f.action, A.windup);
-  assert.equal(f.mashCount, 0);
-  assert.equal(f.queued, false);
-  assert.equal(f.stamina, before - PUNCH.baseCost);
-});
-
-test('ガードを押すと待機・振りかぶりからガードになり、振りかぶりは消えて払ったスタミナは戻らない', () => {
-  const f = richFighter();
-  stepFighter(f, keys({ guard: true }), DT);
-  assert.equal(f.action, A.guard);
-  const g = richFighter();
-  stepFighter(g, keys({ presses: 3 }), DT);
-  const paid = g.stamina;
-  assert.equal(paid, 10000 - PUNCH.baseCost - 2 * PUNCH.pressCost);
-  assert.equal(stepFighter(g, keys({ guard: true }), DT), false);
-  assert.equal(g.action, A.guard);
-  assert.equal(g.mashCount, 0);
-  assert.equal(g.stamina, paid);
-});
-
-test('V と Z を同時に押すとガード（スタミナは減らない）。V を離したティックに Z があれば振りかぶりが始まる', () => {
-  const f = richFighter();
-  stepFighter(f, keys({ guard: true, presses: 2 }), DT);
-  assert.equal(f.action, A.guard);
-  assert.equal(f.stamina, 10000);
-  stepFighter(f, keys({ presses: 1 }), DT);
-  assert.equal(f.action, A.windup);
-  const g = richFighter();
-  stepFighter(g, keys({ guard: true }), DT);
-  stepFighter(g, NO_INPUT, DT);
-  assert.equal(g.action, A.idle);
-});
-
-test('戻り・のけぞり中は V を押してもガードにならない', () => {
-  const f = richFighter();
-  setAction(f, A.recovery, PUNCH.recoveryMs);
-  stepFighter(f, keys({ guard: true }), DT);
-  assert.equal(f.action, A.recovery);
-  setAction(f, A.flinch, BATTLE.flinchMs);
-  stepFighter(f, keys({ guard: true }), DT);
-  assert.equal(f.action, A.flinch);
-});
-
-test('スタミナが 0 になる押し方をすると息切れになり、振りかぶりは消える', () => {
-  const f = createFighter({ stats: playerStats(), stamina: PUNCH.baseCost });
-  assert.equal(stepFighter(f, keys({ presses: 1 }), DT), false);
-  assert.equal(f.stamina, 0);
-  assert.equal(f.action, A.winded);
-  assert.equal(f.actionLengthMs, BATTLE.windedMs);
-  const g = createFighter({ stats: playerStats(), stamina: PUNCH.baseCost + PUNCH.pressCost });
-  stepFighter(g, keys({ presses: 1 }), DT);
-  assert.equal(g.action, A.windup);
-  stepFighter(g, keys({ presses: 1 }), DT);
-  assert.equal(g.action, A.winded);
-  assert.equal(g.mashCount, 0);
-});
-
-test('息切れ中は Z も V も受け付けず、windedMs の後に待機へ戻りスタミナが戻る', () => {
-  const f = createFighter({ stats: playerStats(), stamina: PUNCH.baseCost });
-  stepFighter(f, keys({ presses: 1 }), DT);
-  let elapsed = 0;
-  while (elapsed + DT < BATTLE.windedMs) {
-    stepFighter(f, keys({ presses: 5, guard: elapsed % 20 === 0 }), DT);
-    elapsed += DT;
-    assert.equal(f.action, A.winded);
-    assert.equal(f.stamina, 0);
-  }
-  stepFighter(f, NO_INPUT, DT);
+test('createFighter: 作った直後の項目、hp の省略は最大', () => {
+  const stats = playerStats();
+  const f = createFighter({ stats }, 33, -1);
+  assert.equal(f.x, 33);
+  assert.equal(f.facing, -1);
   assert.equal(f.action, A.idle);
-  assert.equal(f.stamina, f.stats.maxStamina * BATTLE.windedRecoverRatio);
+  assert.equal(f.actionMs, 0);
+  assert.equal(f.actionLengthMs, null);
+  assert.equal(f.punch, null);
+  assert.equal(f.holdingBack, false);
+  assert.equal(f.walked, 0);
+  assert.equal(f.struck, null);
+  assert.equal(f.hp, stats.maxHp);
+  assert.equal(createFighter({ stats, hp: 3 }, 0, 1).hp, 3);
 });
 
-test('のけぞり中の Z・V は受け付けず、スタミナも減らない。明けたら待機', () => {
-  const f = richFighter();
-  setAction(f, A.flinch, BATTLE.flinchMs);
-  stepFighter(f, keys({ presses: 4, guard: true }), DT);
-  assert.equal(f.action, A.flinch);
-  assert.equal(f.stamina, 10000);
-  stepFighter(f, NO_INPUT, BATTLE.flinchMs);
+test('forwardFromScreen: 右向きは右が前、左向きは左が前、0 は 0', () => {
+  const right = make(1);
+  const left = make(-1);
+  assert.equal(forwardFromScreen(right, 1), 1);
+  assert.equal(forwardFromScreen(right, -1), -1);
+  assert.equal(forwardFromScreen(left, 1), -1);
+  assert.equal(forwardFromScreen(left, -1), 1);
+  assert.equal(Object.is(forwardFromScreen(left, 0), 0), true);
+});
+
+test('ジャブ: 出から始まり、extendMs で landed を返して戻りへ、戻りが終われば待機', () => {
+  const f = make();
+  const first = stepFighter(f, keys({ punch: PUNCH_KINDS.jab }), DT);
+  assert.equal(first.landed, null);
+  assert.equal(first.step, 0);
+  assert.equal(f.action, A.extend);
+  assert.equal(f.punch, 'jab');
+  assert.equal(f.actionLengthMs, PUNCH.jab.extendMs);
+  let landedAt = null;
+  let t = 0;
+  while (f.action === A.extend) {
+    t += DT;
+    const r = stepFighter(f, NO_INPUT, DT);
+    if (r.landed !== null) landedAt = { kind: r.landed, t };
+  }
+  assert.deepEqual(landedAt, { kind: 'jab', t: PUNCH.jab.extendMs });
+  assert.equal(f.action, A.recovery);
+  assert.equal(f.actionLengthMs, PUNCH.jab.recoveryMs);
+  assert.equal(f.punch, 'jab');
+  assert.deepEqual(run(f, PUNCH.jab.recoveryMs), []);
+  assert.equal(f.action, A.idle);
+  assert.equal(f.punch, null);
+});
+
+test('ストレート: 振りかぶり → 出 → windupMs + extendMs で landed を返す', () => {
+  const f = make();
+  stepFighter(f, keys({ punch: PUNCH_KINDS.straight }), DT);
+  assert.equal(f.action, A.windup);
+  assert.equal(f.actionLengthMs, PUNCH.straight.windupMs);
+  let t = 0;
+  let landedAt = null;
+  let sawExtend = false;
+  while (t < 2000 && f.action !== A.recovery) {
+    t += DT;
+    const r = stepFighter(f, NO_INPUT, DT);
+    if (f.action === A.extend) sawExtend = true;
+    if (r.landed !== null) landedAt = { kind: r.landed, t };
+  }
+  assert.equal(sawExtend, true);
+  assert.deepEqual(landedAt, { kind: 'straight', t: PUNCH.straight.windupMs + PUNCH.straight.extendMs });
+  assert.equal(f.actionLengthMs, PUNCH.straight.recoveryMs);
+});
+
+test('戻りの間の punch は捨てる（明けても出ない）、戻りが終わったティックの punch は出る', () => {
+  const f = make();
+  stepFighter(f, keys({ punch: 'jab' }), DT);
+  run(f, PUNCH.jab.extendMs);
+  assert.equal(f.action, A.recovery);
+  stepFighter(f, keys({ punch: 'jab' }), DT);
+  assert.equal(f.action, A.recovery);
+  run(f, PUNCH.jab.recoveryMs - 2 * DT);
+  assert.equal(f.action, A.recovery);
+  // 戻りが終わるティックの入力
+  const r = stepFighter(f, keys({ punch: 'straight' }), DT);
+  assert.equal(r.landed, null);
+  assert.equal(f.action, A.windup);
+  assert.equal(f.punch, 'straight');
+});
+
+test('戻りの間に押した分は、明けても出ない', () => {
+  const f = make();
+  stepFighter(f, keys({ punch: 'jab' }), DT);
+  run(f, PUNCH.jab.extendMs);
+  stepFighter(f, keys({ punch: 'straight' }), DT);
+  run(f, PUNCH.jab.recoveryMs);
   assert.equal(f.action, A.idle);
 });
 
-test('regenStamina：待機で何も押していないと回復して最大で止まる', () => {
-  const f = createFighter({ stats: playerStats(), stamina: 10 });
-  regenStamina(f, NO_INPUT, 1000);
-  assert.equal(f.stamina, 10 + BATTLE.staminaRegenPerSec);
-  regenStamina(f, NO_INPUT, 100000);
-  assert.equal(f.stamina, f.stats.maxStamina);
-});
-
-test('regenStamina：ガード中は待機の guardRegenRatio 倍', () => {
-  const f = createFighter({ stats: playerStats(), stamina: 10 });
-  stepFighter(f, keys({ guard: true }), DT);
-  regenStamina(f, keys({ guard: true }), 1000);
-  assert.equal(f.stamina, 10 + BATTLE.staminaRegenPerSec * BATTLE.guardRegenRatio);
-});
-
-test('regenStamina：Z を押したティック・振りかぶり・戻り・息切れの間は回復しない', () => {
-  const f = createFighter({ stats: playerStats(), stamina: 10 });
-  regenStamina(f, keys({ presses: 1 }), 1000);
-  assert.equal(f.stamina, 10);
-  const g = richFighter();
-  g.stamina = 100;
-  stepFighter(g, keys({ presses: 1 }), DT);
-  const s = g.stamina;
-  regenStamina(g, NO_INPUT, 1000);
-  assert.equal(g.stamina, s);
-  for (const action of [A.recovery, A.winded, A.flinch, A.down]) {
-    const h = createFighter({ stats: playerStats(), stamina: 10 });
-    setAction(h, action, null);
-    regenStamina(h, NO_INPUT, 1000);
-    assert.equal(h.stamina, 10, action);
+test('のけぞり・よろけ・ガードの硬直・ダウンの間の punch は捨てる', () => {
+  for (const [action, len] of [
+    [A.flinch, BATTLE.flinchMs],
+    [A.stagger, BATTLE.staggerMs],
+    [A.guard, BATTLE.guardMs],
+    [A.down, null],
+  ]) {
+    const f = make();
+    setAction(f, action, len);
+    const r = stepFighter(f, keys({ punch: 'jab', move: 1 }), DT);
+    assert.equal(r.landed, null);
+    assert.equal(r.step, 0);
+    assert.equal(f.action, action);
+    assert.equal(f.punch, null);
   }
+  // 明けても出ない
+  const f = make();
+  setAction(f, A.flinch, BATTLE.flinchMs);
+  stepFighter(f, keys({ punch: 'jab' }), DT);
+  run(f, BATTLE.flinchMs);
+  assert.equal(f.action, A.idle);
 });
 
-test('drainStamina は 0 以下で 0 にして息切れにする', () => {
-  const f = createFighter({ stats: playerStats() });
-  drainStamina(f, f.stamina + 5);
-  assert.equal(f.stamina, 0);
-  assert.equal(f.action, A.winded);
+test('パンチの間は歩かない（step が 0、holdingBack は偽）', () => {
+  const f = make();
+  const r = stepFighter(f, keys({ punch: 'jab', move: -1 }), DT);
+  assert.equal(r.step, 0);
+  assert.equal(f.holdingBack, false);
+  const r2 = stepFighter(f, keys({ move: -1 }), DT);
+  assert.equal(r2.step, 0);
+  assert.equal(f.holdingBack, false);
+});
+
+test('step: 前は walkForwardSpeed・後ろは walkBackSpeed、facing で符号が変わる', () => {
+  const right = make(1);
+  const left = make(-1);
+  const fwd = (BATTLE.walkForwardSpeed * DT) / 1000;
+  const back = (BATTLE.walkBackSpeed * DT) / 1000;
+  assert.equal(stepFighter(right, keys({ move: 1 }), DT).step, fwd);
+  assert.equal(stepFighter(right, keys({ move: -1 }), DT).step, -back);
+  assert.equal(stepFighter(left, keys({ move: 1 }), DT).step, -fwd);
+  assert.equal(stepFighter(left, keys({ move: -1 }), DT).step, back);
+  assert.equal(stepFighter(right, NO_INPUT, DT).step, 0);
+});
+
+test('holdingBack: 歩ける状態で move: -1 のときだけ真', () => {
+  const f = make();
+  stepFighter(f, keys({ move: -1 }), DT);
+  assert.equal(f.holdingBack, true);
+  stepFighter(f, keys({ move: 0 }), DT);
+  assert.equal(f.holdingBack, false);
+  stepFighter(f, keys({ move: 1 }), DT);
+  assert.equal(f.holdingBack, false);
+  const g = make();
+  setAction(g, A.flinch, BATTLE.flinchMs);
+  stepFighter(g, keys({ move: -1 }), DT);
+  assert.equal(g.holdingBack, false);
+  const w = make();
+  stepFighter(w, keys({ move: -1 }), DT);
+  finishWalk(w, -1);
+  assert.equal(w.action, A.walk);
+  stepFighter(w, keys({ move: -1 }), DT);
+  assert.equal(w.holdingBack, true);
+});
+
+test('finishWalk: 動けば walk と walked が増え、動かなければ idle', () => {
+  const f = make();
+  finishWalk(f, 0);
+  assert.equal(f.action, A.idle);
+  finishWalk(f, 2);
+  assert.equal(f.action, A.walk);
+  assert.equal(f.walked, 2);
+  finishWalk(f, -1.5);
+  assert.equal(f.action, A.walk);
+  assert.equal(f.walked, 3.5);
+  finishWalk(f, 0);
+  assert.equal(f.action, A.idle);
+  assert.equal(f.walked, 3.5);
+});
+
+test('finishWalk: idle・walk 以外の動きは替えない', () => {
+  const f = make();
+  stepFighter(f, keys({ punch: 'jab' }), DT);
+  finishWalk(f, 3);
+  assert.equal(f.action, A.extend);
+  assert.equal(f.walked, 0);
+});
+
+test('端で後ろを押し続けても idle（holdingBack は真のまま）', () => {
+  const f = make();
+  stepFighter(f, keys({ move: -1 }), DT);
+  finishWalk(f, 0);
+  assert.equal(f.action, A.idle);
+  assert.equal(f.holdingBack, true);
+});
+
+test('setAction: パンチ以外への移りで punch を null に戻し、パンチの動きでは残す', () => {
+  const f = make();
+  stepFighter(f, keys({ punch: 'straight' }), DT);
+  setAction(f, A.extend, PUNCH.straight.extendMs);
+  assert.equal(f.punch, 'straight');
+  setAction(f, A.recovery, PUNCH.straight.recoveryMs);
+  assert.equal(f.punch, 'straight');
+  setAction(f, A.flinch, BATTLE.flinchMs);
+  assert.equal(f.punch, null);
+  assert.equal(f.actionMs, 0);
+  assert.equal(f.actionLengthMs, BATTLE.flinchMs);
+});
+
+test('出・振りかぶりの途中でのけぞると、そのパンチは出ない', () => {
+  const f = make();
+  stepFighter(f, keys({ punch: 'jab' }), DT);
+  setAction(f, A.flinch, BATTLE.flinchMs);
+  assert.deepEqual(run(f, PUNCH.jab.extendMs + BATTLE.flinchMs), []);
+  assert.equal(f.action, A.idle);
+});
+
+test('PUNCH の鍵は PUNCH_KINDS の値と同じ', () => {
+  assert.deepEqual(Object.keys(PUNCH).sort(), Object.values(PUNCH_KINDS).sort());
+  for (const [key, value] of Object.entries(PUNCH_KINDS)) assert.equal(key, value);
+});
+
+test('tuning.js の数値の関係', () => {
+  const { jab, straight } = PUNCH;
+  assert.ok(jab.windupMs + jab.extendMs < straight.windupMs + straight.extendMs);
+  assert.ok(jab.reach < straight.reach);
+  const startGap = BATTLE_VIEW.npcX - BATTLE_VIEW.playerX - 2 * BATTLE.bodyHalfWidth;
+  assert.ok(startGap > straight.reach);
+  assert.ok(BATTLE.flinchMs < jab.recoveryMs + jab.extendMs);
+  assert.ok(BATTLE.flinchMs < BATTLE.staggerMs);
+  assert.ok(BATTLE.staggerDamageRatio > 1);
+  assert.ok(BATTLE.walkForwardSpeed > BATTLE.walkBackSpeed);
+  const ratio = straight.damage / jab.damage;
+  assert.ok(ratio >= 2 && ratio <= 3);
 });

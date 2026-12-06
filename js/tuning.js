@@ -115,23 +115,30 @@ export const GALLERY = Object.freeze({
 
 /**
  * 戦闘全体の数値。
- * @type {{ bodyHalfWidth: number, timeLimitMs: number, staminaRegenPerSec: number, guardRegenRatio: number, windedMs: number, windedRecoverRatio: number, flinchMs: number, minDamage: number, simStepMs: number }}
+ * 値を変えるときは次の関係を守る。
+ *  - flinchMs < PUNCH.jab.recoveryMs + PUNCH.jab.extendMs（のけぞりが解けてから、相手の次のジャブが当たる前にガードが間に合う。今 220 < 350）。
+ *  - flinchMs < staggerMs（よろけはのけぞりより長い）。
+ *  - staggerDamageRatio > 1（よろけにするヒットはダメージが増える）。
+ *  - walkForwardSpeed > walkBackSpeed（前へ歩く方が速い）。
+ * @type {{ bodyHalfWidth: number, timeLimitMs: number, walkForwardSpeed: number, walkBackSpeed: number, flinchMs: number, staggerMs: number, staggerDamageRatio: number, guardMs: number, minDamage: number, simStepMs: number }}
  */
 export const BATTLE = Object.freeze({
   /** 体の幅の半分（ドット。戦闘の画面のドット）。idle の絵の胴の幅に合わせる。体と体の間・舞台の端での止め方は js/rules/battleStage.js が求める。 */
   bodyHalfWidth: 5,
   /** 1試合の制限時間（ミリ秒）。 */
   timeLimitMs: 60000,
-  /** 何も押していない待機中のスタミナの回復（1秒あたり）。 */
-  staminaRegenPerSec: 25,
-  /** ガード中のスタミナの回復の割合（staminaRegenPerSec に掛ける。1/4）。 */
-  guardRegenRatio: 0.25,
-  /** 息切れの長さ（ミリ秒）。 */
-  windedMs: 1800,
-  /** 息切れが終わったときに戻すスタミナの割合（最大スタミナ × この値）。 */
-  windedRecoverRatio: 0.4,
-  /** のけぞりの長さ（ミリ秒）。PUNCH.recoveryMs + PUNCH.fastestMs より短くする。 */
-  flinchMs: 300,
+  /** 前（相手のいる方）へ歩く速さ（ドット／秒）。 */
+  walkForwardSpeed: 40,
+  /** 後ろへ歩く速さ（ドット／秒）。 */
+  walkBackSpeed: 32,
+  /** のけぞりの長さ（ミリ秒）。 */
+  flinchMs: 220,
+  /** よろけの長さ（ミリ秒）。 */
+  staggerMs: 600,
+  /** よろけにするヒット（ストレートの振りかぶり中に受ける）のダメージの倍率。 */
+  staggerDamageRatio: 2,
+  /** ガードの硬直の長さ（ミリ秒）。 */
+  guardMs: 200,
   /** 攻撃力を掛けて丸めたダメージの下限。 */
   minDamage: 1,
   /** 描画なしの早回しの1刻み（ミリ秒）。 */
@@ -139,29 +146,42 @@ export const BATTLE = Object.freeze({
 });
 
 /**
- * 連打バトルのパンチ（攻撃は1種類）の数値。値は test/mashOdds.test.js の勝ちやすさの目盛りに合わせてある。変えたら目盛りに入るかを確かめる。
+ * パンチの種類（jab・straight。鍵は js/rules/fighter.js の PUNCH_KINDS の値と同じ）ごとの数値。
  * 値を変えるときは次の関係を守る。
- *  - 0 < fastestMs < slowestMs（速く連打するほど早く当たるが、fastestMs より早くはならず、遅くとも slowestMs で当たる）。
- *  - pressGain > 0（連打すると振りかぶりが進む）。
- *  - pressCost > 0（速く連打するほど、同じダメージに使うスタミナが多くなる）。
- *  - BATTLE.flinchMs < recoveryMs + fastestMs（のけぞりが明けてから、相手の次のパンチが当たる前にガードが間に合う。今の値で 300 < 150 + 250）。
- * @type {{ slowestMs: number, fastestMs: number, pressGain: number, recoveryMs: number, damage: number, baseCost: number, pressCost: number }}
+ *  - jab.windupMs + jab.extendMs < straight.windupMs + straight.extendMs（同時に出すとジャブが先に当たる。今 100 < 350）。
+ *  - jab.reach < straight.reach（今 7 < 11）。
+ *  - (BATTLE_VIEW.npcX - BATTLE_VIEW.playerX) - 2 * BATTLE.bodyHalfWidth > straight.reach（始まりはどちらも届かない。今 22 > 11）。
+ *  - reach + BATTLE.bodyHalfWidth は、その絵（ジャブは attack、ストレートは straight）の拳の先の、足元の中央からの距離と同じにする（今 12・16）。
+ *  - straight.damage はジャブの 2〜3 倍（今 2.5 倍）。
+ * @type {{ jab: { windupMs: number, extendMs: number, recoveryMs: number, reach: number, damage: number }, straight: { windupMs: number, extendMs: number, recoveryMs: number, reach: number, damage: number } }}
  */
 export const PUNCH = Object.freeze({
-  /** 押し始めの1回だけのときの振りかぶりの長さ（ミリ秒。一番遅いパンチ）。 */
-  slowestMs: 1000,
-  /** 振りかぶりの長さの下限（ミリ秒。一番速いパンチ）。 */
-  fastestMs: 250,
-  /** 振りかぶりの間に1回押すごとに進む割合（振りかぶり全体を 1 とする）。 */
-  pressGain: 0.4,
-  /** 当たる瞬間の後の戻りの長さ（ミリ秒）。 */
-  recoveryMs: 150,
-  /** HPダメージ（攻撃力を掛ける前）。速さによらず同じ。 */
-  damage: 5,
-  /** 1発の最低限のスタミナ（振りかぶりの始まりに払う）。 */
-  baseCost: 3,
-  /** 振りかぶりの間に1回押すごとのスタミナ。 */
-  pressCost: 2,
+  /** ジャブ（Z）。振りかぶらずに出から始まる。 */
+  jab: Object.freeze({
+    /** 振りかぶりの長さ（ミリ秒。0 なら振りかぶらずに出から始まる）。 */
+    windupMs: 0,
+    /** 出の長さ（ミリ秒。終わった瞬間が当たる瞬間）。 */
+    extendMs: 100,
+    /** 戻りの長さ（ミリ秒。空振りでも同じ）。 */
+    recoveryMs: 250,
+    /** 届く距離（体の前の端から拳の先まで。ドット）。bodyGap がこの値以下なら届く。 */
+    reach: 7,
+    /** 威力（攻撃力を掛ける前の HP ダメージ）。 */
+    damage: 6,
+  }),
+  /** ストレート（X）。振りかぶりがあり、ジャブより遠くへ届いて重い。 */
+  straight: Object.freeze({
+    /** 振りかぶりの長さ（ミリ秒）。この間に受けるとよろける。 */
+    windupMs: 200,
+    /** 出の長さ（ミリ秒。終わった瞬間が当たる瞬間）。 */
+    extendMs: 150,
+    /** 戻りの長さ（ミリ秒。空振りでも同じ）。 */
+    recoveryMs: 400,
+    /** 届く距離（体の前の端から拳の先まで。ドット）。 */
+    reach: 11,
+    /** 威力（攻撃力を掛ける前の HP ダメージ）。 */
+    damage: 15,
+  }),
 });
 
 /**
