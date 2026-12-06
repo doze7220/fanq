@@ -392,7 +392,7 @@ export const COIN_VIEW = Object.freeze({
 
 /**
  * 街の画面の表示（プレイヤーの HP・スタミナ・所持コインと案内）の数値。
- * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number }}
+ * @type {{ margin: number, barWidth: number, hpBarHeight: number, staminaBarHeight: number, barGap: number, barFrameWidth: number, textSize: number, coinTextSize: number, hintTextSize: number, hintBottom: number, hintPad: number }}
  */
 export const TOWN_HUD = Object.freeze({
   /** 画面の左上の余白（論理座標のピクセル）。 */
@@ -415,4 +415,6 @@ export const TOWN_HUD = Object.freeze({
   hintTextSize: 24,
   /** 案内を、画面の下端から上へずらす距離（論理座標のピクセル）。 */
   hintBottom: 40,
+  /** 案内の下地の帯の、文字の周りに足す余白（論理座標のピクセル）。 */
+  hintPad: 8,
 });
