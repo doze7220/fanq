@@ -1,7 +1,7 @@
 /** 責務: 乱数（js/rules/rng.js）の再現性と値の範囲を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRng, randomSeed } from '../js/rules/rng.js';
+import { createRng, randomSeed, nextSeed } from '../js/rules/rng.js';
 
 /**
  * 乱数から n 個引いた並びを返す。
@@ -46,4 +46,13 @@ test('range は範囲内', () => {
 
 test('randomSeed は整数を返す', () => {
   assert.ok(Number.isInteger(randomSeed()));
+});
+
+test('nextSeed: 同じ種の流れなら同じ値で、32ビット符号なし整数', () => {
+  const a = nextSeed(createRng(42));
+  const b = nextSeed(createRng(42));
+  assert.equal(a, b);
+  assert.ok(Number.isInteger(a) && a >= 0 && a < 4294967296);
+  const rng = createRng(7);
+  assert.notEqual(nextSeed(rng), nextSeed(rng));
 });

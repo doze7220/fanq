@@ -136,3 +136,22 @@ export function updateWander(map, person, rng, dt, candidates) {
     pickTarget(map, person, rng, candidates);
   }
 }
+
+/**
+ * NPC のうろつきを止める。その場で止まり（moving を偽）、うろつきの状態を行き先なし・止まる残り時間 0 にする。
+ * やり取りなどでうろつきを止めている間、毎ティック updateWander の代わりに呼ぶ。
+ * 止めるのをやめた後の最初の updateWander で行き先を選び直す。乱数は引かない。
+ * @param {object} map 街の地図
+ * @param {import('./people.js').Person & { wander: Wander }} person 止める NPC（書き換える）
+ * @param {number} dt 経過時間（ミリ秒）
+ * @returns {void}
+ */
+export function stopWander(map, person, dt) {
+  walkPerson(map, person, 0, 0, NPC.walkSpeed, dt);
+  const w = person.wander;
+  w.mode = 'rest';
+  w.target = null;
+  w.restLeft = 0;
+  w.walkTime = 0;
+  w.blockedTime = 0;
+}

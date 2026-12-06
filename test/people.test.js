@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTownMap } from '../js/rules/townMap.js';
-import { createPerson, walkPerson } from '../js/rules/people.js';
+import { createPerson, walkPerson, faceToward } from '../js/rules/people.js';
 
 /**
  * 検証用の小さな地図（12列×6行。すべて歩道）。
@@ -127,4 +127,19 @@ test('walked は実際に動いた距離だけ増える', () => {
   const q = createPerson({ id: 1, x: 123, y: 56, look: 0 });
   walkPerson(map, q, 1, 0, 72, 1000);
   assert.equal(q.walked, 0);
+});
+
+test('faceToward: 右・左へ向け、同じ x なら変えず、位置と moving は変えない', () => {
+  const p = createPerson({ id: 1, x: 50, y: 40, look: 1, facing: 'left' });
+  faceToward(p, 60);
+  assert.equal(p.facing, 'right');
+  faceToward(p, 50);
+  assert.equal(p.facing, 'right');
+  faceToward(p, 10);
+  assert.equal(p.facing, 'left');
+  faceToward(p, 50);
+  assert.equal(p.facing, 'left');
+  assert.equal(p.x, 50);
+  assert.equal(p.y, 40);
+  assert.equal(p.moving, false);
 });

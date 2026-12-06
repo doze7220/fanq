@@ -48,3 +48,13 @@ export function createRng(seed) {
 export function randomSeed() {
   return Math.floor(Math.random() * 4294967296) >>> 0;
 }
+
+/**
+ * 渡された乱数から、別の乱数の種を1つ引く。
+ * ルールの乱数から別の乱数の種を作るときに使う（同じ種の流れなら同じ種になる）。
+ * @param {{ next: function(): number }} rng 乱数（createRng の戻り値）
+ * @returns {number} 32ビット符号なし整数の種
+ */
+export function nextSeed(rng) {
+  return Math.floor(rng.next() * 4294967296) >>> 0;
+}

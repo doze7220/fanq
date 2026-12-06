@@ -54,3 +54,14 @@ export function walkPerson(map, person, dirX, dirY, speed, dt) {
   const blocked = (dirX !== 0 && r.blockedX) || (dirY !== 0 && r.blockedY);
   return { moved, blocked };
 }
+
+/**
+ * 人を、x の側に向ける。x が人より右なら右向き、左なら左向き、同じなら変えない。位置・moving は変えない。
+ * @param {Person} person 向きを変える人（書き換える）
+ * @param {number} x 向く先のx（ドット）
+ * @returns {void}
+ */
+export function faceToward(person, x) {
+  if (x > person.x) person.facing = 'right';
+  else if (x < person.x) person.facing = 'left';
+}

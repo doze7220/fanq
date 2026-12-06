@@ -6,7 +6,7 @@ import { createRng } from '../js/rules/rng.js';
 import { parseTownMap, TOWN_MAP } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
 import { createPerson } from '../js/rules/people.js';
-import { createWander, updateWander, standCandidates } from '../js/rules/npcWander.js';
+import { createWander, updateWander, standCandidates, stopWander } from '../js/rules/npcWander.js';
 
 /**
  * 検証用の壁つきの地図（12列×6行。列8 に置き物（ゴミ箱）の壁。それ以外は歩道）。
@@ -149,4 +149,25 @@ test('本番の地図で NPC 1人を3分進める: 毎ティック立てる位�
   assert.ok(a.maxDist > 32);
   // 同じ種なら同じ動き。
   assert.deepEqual(run().trace, a.trace);
+});
+
+test('stopWander: 止まって位置を変えず、行き先を空にし、次の updateWander で行き先を選び直す', () => {
+  const map = wallMap();
+  const cands = standCandidates(map);
+  const rng = createRng(6);
+  const npc = makeNpc(40, 56);
+  npc.wander.mode = 'walk';
+  npc.wander.target = { x: 100, y: 56 };
+  npc.wander.walkTime = 300;
+  npc.wander.blockedTime = 20;
+  updateWander(map, npc, rng, 50, cands);
+  assert.equal(npc.moving, true);
+  const before = { x: npc.x, y: npc.y };
+  stopWander(map, npc, 50);
+  assert.equal(npc.moving, false);
+  assert.deepEqual({ x: npc.x, y: npc.y }, before);
+  assert.deepEqual(npc.wander, { mode: 'rest', target: null, restLeft: 0, walkTime: 0, blockedTime: 0 });
+  updateWander(map, npc, rng, 50, cands);
+  assert.equal(npc.wander.mode, 'walk');
+  assert.ok(npc.wander.target !== null);
 });
