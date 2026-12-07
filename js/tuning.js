@@ -540,25 +540,25 @@ export const STREET_FIGHT_VIEW = Object.freeze({
 /**
  * ゲーム内の時刻の数値。値は初期値で、遊びながら変える。
  * periodStartHours の鍵は js/rules/clock.js の PERIODS の値と同じ（DAY_TINT の鍵も同じ）。
+ * periodStartHours は morning < noon < night の順（0〜23）に並べ、夜は night から翌日の morning まで（日をまたぐ）。
+ * clock.js の periodOf・periodStamp はこの並びに頼る。
  * fastForwardStepMs を変えるときは、早回しで NPC が行き先を通り過ぎないよう
  * NPC.walkSpeed × fastForwardStepMs / 1000 ≤ 2 × NPC.arriveDots を守る（初期値では 40 × 100 / 1000 = 4 ≤ 2 × 2 = 4）。
- * @type {{ dayMs: number, startHour: number, periodStartHours: { morning: number, noon: number, evening: number, night: number }, fastForwardStepMs: number }}
+ * @type {{ dayMs: number, startHour: number, periodStartHours: { morning: number, noon: number, night: number }, fastForwardStepMs: number }}
  */
 export const CLOCK = Object.freeze({
   /** 一日（24時間）の長さ。実時間のミリ秒。 */
-  dayMs: 600000,
+  dayMs: 360000,
   /** 起動したときの時（0〜23）。 */
   startHour: 7,
   /** 各時間帯の始まりの時（0〜23）。鍵は js/rules/clock.js の PERIODS の値と同じ。 */
   periodStartHours: Object.freeze({
     /** 朝の始まりの時。 */
-    morning: 6,
+    morning: 5,
     /** 昼の始まりの時。 */
-    noon: 11,
-    /** 夕の始まりの時。 */
-    evening: 17,
+    noon: 13,
     /** 夜の始まりの時（翌日の朝の始まりまで）。 */
-    night: 20,
+    night: 21,
   }),
   /** 描画なしの早回しの1刻み（ミリ秒）。NPC が1刻みで歩く距離が到着の判定（2 × arriveDots）を飛び越えない長さにする。 */
   fastForwardStepMs: 100,
@@ -567,15 +567,20 @@ export const CLOCK = Object.freeze({
 /**
  * 暮らし（回復・食べる・寝る・暗転・いない状態）の調整用の数値。値は初期値で、遊びながら変える。
  * 割合は最大HPに対する割合、hours はゲーム内の時間（時間）。
- * @type {{ eatHealRatio: number, eatHours: number, sleepHealRatio: number, knockoutHours: number, wakeHpRatio: number, entranceDots: number, npcHungryHpRatio: number, errandMaxMs: number }}
+ * 食事は時間帯ごとに1回。eatHealRatio × 時間帯の数（3）と sleepHealRatio を合わせてやっと全快に届く釣り合いにする
+ * （食べるだけ・寝るだけでは全快しない）。
+ * npcSleepHpRatio は npcHungryHpRatio より小さくする（同じか大きいと、NPC がダイナーへ向かう分岐に入らない）。
+ * @type {{ eatHealRatio: number, eatHours: number, sleepHealRatio: number, sleepHours: number, knockoutHours: number, wakeHpRatio: number, entranceDots: number, npcHungryHpRatio: number, npcSleepHpRatio: number, errandMaxMs: number }}
  */
 export const LIVING = Object.freeze({
   /** 食べて回復するHPの、最大HPに対する割合。 */
-  eatHealRatio: 0.1,
+  eatHealRatio: 0.2,
   /** 食べるのにかかるゲーム内の時間（時間）。 */
   eatHours: 1,
   /** 寝て回復するHPの、最大HPに対する割合。 */
-  sleepHealRatio: 0.5,
+  sleepHealRatio: 0.6,
+  /** 寝ていなくなるゲーム内の時間（時間）。寝ると時刻がこの分だけ進む。プレイヤーの暗転の一言もこの値から作る。 */
+  sleepHours: 8,
   /** 戦闘で倒れたあと、いない状態で過ごすゲーム内の時間（時間）。 */
   knockoutHours: 24,
   /** 暗転から目覚めたときのHPの、最大HPに対する割合。 */
@@ -584,6 +589,8 @@ export const LIVING = Object.freeze({
   entranceDots: 12,
   /** NPC が食べに行くHPの割合。最大HPに対してこれより低ければ食べに行く。 */
   npcHungryHpRatio: 0.8,
+  /** NPC が時間帯を問わず寝に行くHPの割合。最大HPに対してこれより低ければ寝に行く。npcHungryHpRatio より小さくする。 */
+  npcSleepHpRatio: 0.5,
   /** NPC が入口に着けないとき、その場でいなくなるまでの時間（ミリ秒）。 */
   errandMaxMs: 90000,
 });
@@ -591,7 +598,7 @@ export const LIVING = Object.freeze({
 /**
  * 時間帯ごとの街の色合い（画面に重ねる色と濃さ）。鍵は js/rules/clock.js の PERIODS の値と同じ。
  * 初期値で、遊びながら変える。
- * @type {{ morning: { color: string, alpha: number }, noon: { color: string, alpha: number }, evening: { color: string, alpha: number }, night: { color: string, alpha: number } }}
+ * @type {{ morning: { color: string, alpha: number }, noon: { color: string, alpha: number }, night: { color: string, alpha: number } }}
  */
 export const DAY_TINT = Object.freeze({
   /** 朝。明るい色。 */
@@ -607,13 +614,6 @@ export const DAY_TINT = Object.freeze({
     color: '#ffffff',
     /** 濃さ（0〜1）。0 は重ねない。 */
     alpha: 0,
-  }),
-  /** 夕。橙。 */
-  evening: Object.freeze({
-    /** 重ねる色。 */
-    color: '#ff7a20',
-    /** 濃さ（0〜1）。 */
-    alpha: 0.25,
   }),
   /** 夜。暗い。 */
   night: Object.freeze({
