@@ -1,9 +1,9 @@
 /**
- * 責務: 街の人の暮らし（食べる・寝る・目覚めの HP の回復、いない状態と戻る時刻・戻り方、建物の入口と開いているかの判定）。
+ * 責務: 街の人の暮らし（食べる・寝る・目覚めの HP の回復、いない状態と戻る時刻・戻り方、建物の入口と使えるか（この時間帯にもう食べたか）の判定）。
  * HP の街での回復といない状態はここだけで扱う。時刻は clock.js、コインの取り消しと目覚めの1枚は coinExchange.js に任せる。
  */
 import { LIVING } from '../tuning.js';
-import { PERIODS, hoursToMs, nextMorningMs, periodOf, periodStamp } from './clock.js';
+import { hoursToMs, periodStamp } from './clock.js';
 import { cancelOffersOf, giveWakeCoin } from './coinExchange.js';
 import { walkPerson } from './people.js';
 
@@ -33,16 +33,10 @@ export const AWAY_REASONS = Object.freeze({ eat: 'eat', sleep: 'sleep', knockout
 export const PLACES = Object.freeze({ diner: 'diner', motel: 'motel' });
 
 /**
- * 建物の状態の値（ダイナー：open・ate・closed、モーテル：open・closed）。
- * @type {{ open: 'open', ate: 'ate', closed: 'closed' }}
+ * 建物の状態の値（ダイナー：open・ate、モーテル：open だけ。どちらも時間帯で閉まらない）。
+ * @type {{ open: 'open', ate: 'ate' }}
  */
-export const PLACE_STATUS = Object.freeze({ open: 'open', ate: 'ate', closed: 'closed' });
-
-/**
- * ダイナーが開いている時間帯。
- * @type {readonly string[]}
- */
-const DINER_OPEN_PERIODS = Object.freeze([PERIODS.noon, PERIODS.evening, PERIODS.night]);
+export const PLACE_STATUS = Object.freeze({ open: 'open', ate: 'ate' });
 
 /**
  * いない状態（食べている・寝ている・暗転している）。
@@ -88,21 +82,11 @@ function healHp(person, ratio) {
  * ダイナーの状態を返す。
  * @param {{ lastAteStamp: (number|null) }} person 人
  * @param {import('./clock.js').Clock} clock 時刻
- * @returns {string} PLACE_STATUS の値（開いていなければ closed、この時間帯に食べていれば ate、そうでなければ open）
+ * @returns {string} PLACE_STATUS の値（この時間帯に食べていれば ate、そうでなければ open。時間帯では閉まらない）
  */
 export function dinerStatus(person, clock) {
-  if (!DINER_OPEN_PERIODS.includes(periodOf(clock))) return PLACE_STATUS.closed;
   if (person.lastAteStamp === periodStamp(clock)) return PLACE_STATUS.ate;
   return PLACE_STATUS.open;
-}
-
-/**
- * モーテルの状態を返す。
- * @param {import('./clock.js').Clock} clock 時刻
- * @returns {string} PLACE_STATUS の値（夜なら open、そうでなければ closed）
- */
-export function motelStatus(clock) {
-  return periodOf(clock) === PERIODS.night ? PLACE_STATUS.open : PLACE_STATUS.closed;
 }
 
 /**
@@ -130,7 +114,7 @@ export function placeStatus(town, person) {
   if (isAway(person)) return null;
   const place = placeAt(town.map, person);
   if (place === PLACES.diner) return { place, status: dinerStatus(person, town.clock) };
-  if (place === PLACES.motel) return { place, status: motelStatus(town.clock) };
+  if (place === PLACES.motel) return { place, status: PLACE_STATUS.open };
   return null;
 }
 
@@ -149,7 +133,7 @@ function goAway(town, person, { reason, place, returnAt }) {
 }
 
 /**
- * ダイナーで食べる。いない人・開いていない（closed・ate）・ダイナーの入口が無いときは何もしない。
+ * ダイナーで食べる。いない人・この時間帯にもう食べた（ate）・ダイナーの入口が無いときは何もしない。
  * 食べると lastAteStamp を今の時間帯にし、LIVING.eatHours 時間いなくなる。HP は戻ったときに回復する（プレイヤーも NPC も同じ）。
  * @param {import('./town.js').Town} town 街（map・clock・exchange を使う）
  * @param {object} person 食べる人
@@ -169,20 +153,19 @@ export function startEating(town, person) {
 }
 
 /**
- * モーテルで寝る。いない人・夜でない・モーテルの入口が無いときは何もしない。
- * 次の朝の始まりまでいなくなり、戻ったとき HP が LIVING.sleepHealRatio 回復する。
+ * モーテルで寝る。いない人・モーテルの入口が無いときだけ何もしない（時間帯は問わず、何度でも寝られる）。
+ * どの時間帯から寝てもちょうど LIVING.sleepHours 時間いなくなり、戻ったとき HP が LIVING.sleepHealRatio 回復する。
  * @param {import('./town.js').Town} town 街（map・clock・exchange を使う）
  * @param {object} person 寝る人
  * @returns {boolean} 寝始めたら真
  */
 export function startSleeping(town, person) {
   if (isAway(person)) return false;
-  if (motelStatus(town.clock) !== PLACE_STATUS.open) return false;
   if (!town.map.entrances.motel) return false;
   goAway(town, person, {
     reason: AWAY_REASONS.sleep,
     place: PLACES.motel,
-    returnAt: nextMorningMs(town.clock),
+    returnAt: town.clock.ms + hoursToMs(LIVING.sleepHours),
   });
   return true;
 }

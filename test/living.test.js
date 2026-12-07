@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLOCK, COIN, LIVING } from '../js/tuning.js';
-import { HOUR_MS, createClock } from '../js/rules/clock.js';
+import { HOUR_MS, createClock, hoursToMs } from '../js/rules/clock.js';
 import { createCoinExchange, startApproach } from '../js/rules/coinExchange.js';
 import { createPerson } from '../js/rules/people.js';
 import { TOWN_MAP } from '../js/rules/townMap.js';
@@ -12,7 +12,6 @@ import {
   equipLiving,
   isAway,
   dinerStatus,
-  motelStatus,
   placeAt,
   placeStatus,
   startEating,
@@ -22,6 +21,12 @@ import {
   returnDuePeople,
   msUntilReturn,
 } from '../js/rules/living.js';
+
+/**
+ * 各時間帯の始まりの時（CLOCK.periodStartHours）。
+ * @type {{ morning: number, noon: number, night: number }}
+ */
+const S = CLOCK.periodStartHours;
 
 /**
  * 暮らしの項目を持つ人を作る。
@@ -82,24 +87,20 @@ test('ダイナー：食べている途中は戻らず、HP は増えない', ()
   assert.equal(q.hp, 40);
 });
 
-test('ダイナー：朝は closed で食べられず、昼・夕・夜は open。placeAt は入口の点で diner、離れると null', () => {
+test('ダイナー：朝・昼・夜のどれも open で食べられる。placeAt は入口の点で diner、離れると null', () => {
   const p = atDiner(resident(1, { hp: 50 }));
-  const morning = townAt(8, [p]);
-  assert.equal(dinerStatus(p, morning.clock), PLACE_STATUS.closed);
-  assert.equal(startEating(morning, p), false);
-  assert.equal(isAway(p), false);
-  for (const hour of [12, 18, 21]) {
+  const hours = [S.morning + 1, S.noon + 1, S.night + 1, 24 + 2];
+  for (const hour of hours) {
     assert.equal(dinerStatus(p, createClock(hour)), PLACE_STATUS.open);
+    assert.deepEqual(placeStatus(townAt(hour, [p]), p), { place: PLACES.diner, status: PLACE_STATUS.open });
   }
   assert.equal(placeAt(TOWN_MAP, p), PLACES.diner);
   p.x += LIVING.entranceDots + 1;
   assert.equal(placeAt(TOWN_MAP, p), null);
-  assert.equal(placeStatus(morning, p), null);
-  atDiner(p);
-  assert.deepEqual(placeStatus(morning, p), { place: PLACES.diner, status: PLACE_STATUS.closed });
+  assert.equal(placeStatus(townAt(hours[0], [p]), p), null);
 });
 
-test('ダイナー：食べると1時間いなくなり、同じ時間帯は2回食べられず、戻ると入口で HP が10%増える', () => {
+test('ダイナー：食べると1時間いなくなり、同じ時間帯は2回食べられず、戻ると入口で HP が eatHealRatio 増える', () => {
   const p = atDiner(resident(1, { hp: 50 }));
   const town = townAt(12, [p]);
   const start = town.clock.ms;
@@ -128,38 +129,36 @@ test('ダイナー：食べると1時間いなくなり、同じ時間帯は2回
   assert.equal(nearFull.hp, Math.min(100, 95 + Math.round(100 * LIVING.eatHealRatio)));
 });
 
-test('ダイナー：日をまたぐ夜は1つの時間帯で、翌日の昼はまた食べられる', () => {
+test('ダイナー：日をまたぐ夜は1つの時間帯で、翌日の朝はまた食べられる', () => {
   const p = atDiner(resident(1, { hp: 50 }));
-  const town = townAt(21, [p]);
+  const town = townAt(23, [p]);
   assert.equal(startEating(town, p), true);
   assert.equal(dinerStatus(p, createClock(24 + 2)), PLACE_STATUS.ate);
-  assert.equal(dinerStatus(p, createClock(24 + 12)), PLACE_STATUS.open);
+  assert.equal(dinerStatus(p, createClock(24 + S.morning)), PLACE_STATUS.open);
 });
 
-test('モーテル：夜でないと寝られず、夜は次の朝まで寝て、戻ると HP が50%増えて入口にいる', () => {
-  const p = atMotel(resident(1, { hp: 20 }));
-  const day = townAt(12, [p]);
-  assert.equal(motelStatus(day.clock), PLACE_STATUS.closed);
-  assert.equal(startSleeping(day, p), false);
-  assert.equal(usePlace(day, p), false);
-
-  const town = townAt(21, [p]);
-  assert.deepEqual(placeStatus(town, p), { place: PLACES.motel, status: PLACE_STATUS.open });
-  assert.equal(usePlace(town, p), true);
-  const nextMorning = HOUR_MS * (24 + CLOCK.periodStartHours.morning);
-  assert.equal(p.away.returnAt, nextMorning);
-  town.clock.ms = p.away.returnAt;
-  p.x = 0;
-  p.y = 0;
-  returnDuePeople(town);
-  assert.equal(p.hp, 20 + Math.round(100 * LIVING.sleepHealRatio));
-  assert.equal(p.x, TOWN_MAP.entrances.motel.x);
-  assert.equal(p.y, TOWN_MAP.entrances.motel.y);
+test('モーテル：どの時間帯でも寝られ、sleepHours 時間後に戻り、HP が sleepHealRatio 増えて入口にいる', () => {
+  const sleepMs = hoursToMs(LIVING.sleepHours);
+  for (const hour of [S.morning + 1, S.noon + 1, S.night + 1, 24 + 1]) {
+    const p = atMotel(resident(1, { hp: 20 }));
+    const town = townAt(hour, [p]);
+    const start = town.clock.ms;
+    assert.deepEqual(placeStatus(town, p), { place: PLACES.motel, status: PLACE_STATUS.open });
+    assert.equal(usePlace(town, p), true);
+    assert.equal(p.away.returnAt, start + sleepMs);
+    town.clock.ms = p.away.returnAt;
+    p.x = 0;
+    p.y = 0;
+    returnDuePeople(town);
+    assert.equal(p.hp, 20 + Math.round(100 * LIVING.sleepHealRatio));
+    assert.equal(p.x, TOWN_MAP.entrances.motel.x);
+    assert.equal(p.y, TOWN_MAP.entrances.motel.y);
+    assert.equal(startSleeping(town, p), true);
+  }
 
   const late = atMotel(resident(2, { hp: 90 }));
-  const t2 = townAt(24 + 2, [late]);
+  const t2 = townAt(S.noon + 1, [late]);
   assert.equal(startSleeping(t2, late), true);
-  assert.equal(late.away.returnAt, nextMorning);
   t2.clock.ms = late.away.returnAt;
   returnDuePeople(t2);
   assert.equal(late.hp, Math.min(100, 90 + Math.round(100 * LIVING.sleepHealRatio)));
