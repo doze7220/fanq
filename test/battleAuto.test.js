@@ -1,4 +1,4 @@
-/** 責務: 描画なしの戦闘（js/rules/battleAuto.js）が必ず決着すること・同じ種で同じ結果になること・渡した HP から始まること・少しずつ進めても早回しと同じ結果になることを確かめる。 */
+/** 責務: 描画なしの戦闘（js/rules/battleAuto.js）が必ず決着すること・同じ種で同じ結果になること・渡した HP から始まること・少しずつ進めても早回しと同じ結果になること・渡した舞台から始まることを確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAutoBattle, createAutoBattle, advanceAutoBattle } from '../js/rules/battleAuto.js';

@@ -1,6 +1,6 @@
 /**
  * 責務: 街と戦闘のつなぎ（ズーム）。つなぎの見せ方だけの状態の作成と、街 → 戦闘・戦闘 → 街の2つの口と、そのシーンを持つ。
- * 二人の並び直した位置・向き・つぶす中心は舞台（stage）の値から townStage.js の口で読むだけで、ここで数え直さない。
+ * 二人の並び直した位置・向きは townStage.js の口（stageToTown・townFacingAt）で求め、つぶす中心は stage.townOrigin をそのまま読む（ここで数え直さない）。
  * プレイヤーが暗転したときの暗転は fadeTransition.js。
  */
 import { Engine, Scene } from 'oz';

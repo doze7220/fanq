@@ -174,7 +174,7 @@ test('startStreetFights: プレイヤーのいるオファーは扱わない', (
   assert.equal(town.streetFights.length, 0);
 });
 
-test('画面の中（二人とも映っている）では進行中のファイトになり、ティックを重ねると決着して、同じ材料・同じ種の runAutoBattle と同じ結果を受け取る', () => {
+test('画面の中（二人とも映っている）では進行中のファイトになり、ティックを重ねると決着して、同じ材料・同じ種・同じ舞台の runAutoBattle と同じ結果を受け取る', () => {
   const town = makeTown(11, 3);
   const { from, to, offer } = addAccepted(town, 1, 2);
   const material = materialOf([from, to]);

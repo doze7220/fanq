@@ -1,4 +1,4 @@
-/** 責務: 戦闘の舞台（js/rules/battleStage.js）の値・向き・体と体の間・歩きの止め方を確かめる。 */
+/** 責務: 戦闘の舞台（js/rules/battleStage.js）の値・向き・体と体の間・歩きの止め方・足元の範囲（footRange・edgesForFeet・standApart）を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { standardStage, facingAt, bodyGap, moveFighters, STAGE_VIEW_DOTS, footRange, edgesForFeet, standApart } from '../js/rules/battleStage.js';
