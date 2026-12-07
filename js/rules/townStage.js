@@ -1,10 +1,10 @@
 /**
- * 責務: 街の地図から戦闘の舞台（そろえる縦の位置・左右の端・映す範囲・始まりの立ち位置）を作ることと、舞台と街のドットの変換・向きの読み替え。
- * 立てるかは walkable.js の canStand だけに聞き、体と体の間・足元の範囲は battleStage.js の口を呼ぶ（ここで数え直さない）。oz・DOM・Canvas に依存しない。
+ * 責務: 街の地図から戦闘の舞台（そろえる縦の位置・左右の端・映す範囲・始まりの立ち位置）を作ることと、舞台と街のドットの変換・向きの読み替え、
+ * プレイヤーの戦闘の決着の後の街の位置の書き戻し。立てるかは walkable.js の canStand だけに聞き、体と体の間・足元の範囲は battleStage.js の口を呼ぶ（ここで数え直さない）。oz・DOM・Canvas に依存しない。
  */
 import { BATTLE } from '../tuning.js';
 import { canStand } from './walkable.js';
-import { STAGE_VIEW_DOTS, facingAt, footRange, edgesForFeet, standApart } from './battleStage.js';
+import { STAGE_VIEW_DOTS, facingAt, footRange, edgesForFeet, standApart, bodyGap } from './battleStage.js';
 
 /**
  * 街の地図（canStand に渡せる形。parseTownMap の戻り値）。
@@ -161,4 +161,61 @@ export function stageToTown(stage, x) {
  */
 export function townFacingAt(stage, index) {
   return facingAt(stage, index) === 1 ? 'right' : 'left';
+}
+
+/**
+ * 終わりの x から 0, 1, 2, … ドットずつ離れた x を順に試し、範囲の中で最初に ok が真の x を返す。
+ * 同じ距離なら preferLeft が真なら左、偽なら右を先に試す。見つからなければ null。
+ * @param {number} end 戦闘の終わりの街の x
+ * @param {{ min: number, max: number }} range 探す範囲（街のドット）
+ * @param {boolean} preferLeft 同じ距離のとき左を先に試すか
+ * @param {(x: number) => boolean} ok 選んでよい x か
+ * @returns {number|null} 選んだ x（無ければ null）
+ */
+function nearestFree(end, range, preferLeft, ok) {
+  for (let d = 0; end - d >= range.min || end + d <= range.max; d += 1) {
+    const sides = preferLeft ? [end - d, end + d] : [end + d, end - d];
+    for (const x of sides) {
+      if (x >= range.min && x <= range.max && ok(x)) return x;
+    }
+  }
+  return null;
+}
+
+/**
+ * プレイヤーの戦闘の決着の後、二人の街の位置を戦闘の終わりの位置に書き戻す。人の街の位置を書き戻すのはここだけ
+ * （呼ぶのは town.js の endPlayerFight だけ。NPC 同士のファイトでは呼ばない）。settleFight より先に呼ぶこと（knockOut がいなくなった位置を覚えるため）。
+ * 手順：1 終わりの x の大小で左の人 L・右の人 R を決める（戦闘ではすれ違わない）。街の終わりの位置は stageToTown（y はそろえた縦の位置）。
+ * 2 探す範囲は舞台の中で足元の x が取れる範囲（footRange(stage) を街のドットにしたもの。建物をまたいだ遠い所へ飛ばさない。体の幅は足し引きしない）。
+ * 3 L は終わりの x から 0, 1, 2, … ドット離れた x（同じ距離なら左を先）で、範囲の中で最初に canStand が真の x。
+ * 4 R は同じく（同じ距離なら右を先）、x が L の x より大きく bodyGap(L, R) >= 0（重ならない）ものだけ。
+ * 5 両方見つかれば x・y を書く。どちらかが見つからなければ二人とも x・y を書かない（並び直す前の位置のまま）。
+ * 6 どの場合も facing を townFacingAt、moving を false にする（戻りのズームの終わりの1コマと街の画面の絵をそろえるため）。
+ * @param {TownMapLike} map 街の地図
+ * @param {{ x: number, y: number, facing: string, moving: boolean }[]} people [プレイヤー, 相手]（stage.startXs と同じ順。書き換える）
+ * @param {import('./battleStage.js').BattleStage} stage 街から作った舞台（townOrigin を持つ）
+ * @param {number[]} endXs 戦闘の終わりの足元の x（戦闘の画面のドット。people と同じ順）
+ * @returns {void}
+ * @throws {Error} stage.townOrigin が null のとき
+ */
+export function placeAfterFight(map, people, stage, endXs) {
+  const ends = [stageToTown(stage, endXs[0]), stageToTown(stage, endXs[1])];
+  const range = footRange(stage);
+  const town = { min: stageToTown(stage, range.min).x, max: stageToTown(stage, range.max).x };
+  const li = endXs[0] <= endXs[1] ? 0 : 1;
+  const ri = 1 - li;
+  const y = ends[0].y;
+  const lx = nearestFree(ends[li].x, town, true, (x) => canStand(map, x, y));
+  const rx = lx === null ? null : nearestFree(ends[ri].x, town, false,
+    (x) => x > lx && bodyGap({ x: lx }, { x }) >= 0 && canStand(map, x, y));
+  if (lx !== null && rx !== null) {
+    people[li].x = lx;
+    people[li].y = y;
+    people[ri].x = rx;
+    people[ri].y = y;
+  }
+  for (let i = 0; i < 2; i += 1) {
+    people[i].facing = townFacingAt(stage, i);
+    people[i].moving = false;
+  }
 }

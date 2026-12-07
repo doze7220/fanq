@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTownMap } from '../js/rules/townMap.js';
-import { alignFootY, stageFromTown, stageToTown, townFacingAt } from '../js/rules/townStage.js';
+import { alignFootY, stageFromTown, stageToTown, townFacingAt, placeAfterFight } from '../js/rules/townStage.js';
 import { STAGE_VIEW_DOTS, standardStage, bodyGap } from '../js/rules/battleStage.js';
 import { TOWN, BATTLE, PERSON, COIN } from '../js/tuning.js';
 
@@ -185,4 +185,64 @@ test('tuning の数値の関係', () => {
   assert.ok(BATTLE.minStageDots <= STAGE_VIEW_DOTS);
   assert.ok(COIN.showRangeDots + 2 * BATTLE.bodyHalfWidth <= STAGE_VIEW_DOTS);
   assert.equal(BATTLE.bodyHalfWidth, PERSON.footHalfWidth);
+});
+
+/**
+ * 書き戻しのテスト用の人を作る。
+ * @param {number} x x
+ * @param {number} y y
+ * @returns {{ x: number, y: number, facing: string, moving: boolean }} 人
+ */
+function person(x, y) {
+  return { x, y, facing: 'down', moving: true };
+}
+
+test('placeAfterFight：戦闘の終わりの位置（townOrigin.x + x・そろえた y）に書き戻し、向きと moving をそろえる', () => {
+  const map = mapWith([]);
+  const y = rowY(1);
+  const xl = 12.5 * TILE;
+  const xr = xl + 2.5 * TILE;
+  const people = [person(xl, y), person(xr, y)];
+  const stage = stageFromTown(map, people[0], people[1]);
+  const endXs = [stage.startXs[0] + 3, stage.startXs[1] - 2];
+  placeAfterFight(map, people, stage, endXs);
+  assert.equal(people[0].x, stage.townOrigin.x + endXs[0]);
+  assert.equal(people[1].x, stage.townOrigin.x + endXs[1]);
+  assert.equal(people[0].y, stage.townOrigin.y);
+  assert.equal(people[1].y, stage.townOrigin.y);
+  assert.equal(people[0].facing, townFacingAt(stage, 0));
+  assert.equal(people[1].facing, townFacingAt(stage, 1));
+  assert.equal(people[0].moving, false);
+  assert.equal(people[1].moving, false);
+});
+
+test('placeAfterFight：置き物の上で終わると、その行の一番近い立てる所へずれ、二人が重ならない', () => {
+  const map = wallRowMap(2, [14]);
+  const y = rowY(2);
+  const people = [person(12.5 * TILE, y), person(17 * TILE, y)];
+  const stage = stageFromTown(map, people[0], people[1]);
+  const blockX = 14.5 * TILE - stage.townOrigin.x;
+  placeAfterFight(map, people, stage, [blockX, stage.startXs[1]]);
+  assert.equal(people[0].x, 14 * TILE - PERSON.footHalfWidth);
+  assert.equal(people[1].x, stage.townOrigin.x + stage.startXs[1]);
+  // 二人とも同じ置き物の上で終わる：左の人は左へ、右の人は右へ離れて重ならない
+  const both = [person(12.5 * TILE, y), person(17 * TILE, y)];
+  placeAfterFight(map, both, stage, [blockX, blockX]);
+  assert.equal(both[0].x, 14 * TILE - PERSON.footHalfWidth);
+  assert.equal(both[1].x, 15 * TILE + PERSON.footHalfWidth);
+  assert.ok(bodyGap({ x: both[0].x }, { x: both[1].x }) >= 0);
+});
+
+test('placeAfterFight：舞台の中に立てる所が無いと、二人とも並び直す前の位置のまま（向きと moving は直す）', () => {
+  const y = rowY(2);
+  const open = mapWith([]);
+  const stage = stageFromTown(open, { x: 12.5 * TILE, y }, { x: 15 * TILE, y });
+  const blocked = wallRowMap(2, Array.from({ length: COLS }, (_, c) => c));
+  const people = [person(12.5 * TILE, y + 3), person(15 * TILE, y + 7)];
+  placeAfterFight(blocked, people, stage, [stage.startXs[0] + 1, stage.startXs[1] + 1]);
+  assert.deepEqual([people[0].x, people[0].y], [12.5 * TILE, y + 3]);
+  assert.deepEqual([people[1].x, people[1].y], [15 * TILE, y + 7]);
+  assert.equal(people[0].facing, 'right');
+  assert.equal(people[1].facing, 'left');
+  assert.equal(people[0].moving, false);
 });

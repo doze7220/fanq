@@ -218,7 +218,8 @@ export function knockOut(town, person) {
 
 /**
  * 戻る時刻になったいない人を戻す。戻す順は 位置 → 回復 → モーテルなら giveWakeCoin → away を null。
- * 位置を直接入れるのはここだけ（map.entrances[place] の点、無ければいなくなった位置。どちらも立てる所）。
+ * 暮らしで位置を直接入れるのはここだけ（ほかに人の位置を直接入れるのは、プレイヤーの戦闘の決着の後の書き戻し js/rules/townStage.js の placeAfterFight だけ。
+ * どちらも立てる所に入れる）。入れる位置は map.entrances[place] の点、無ければいなくなった位置（knockOut の後は書き戻した後の位置）。
  * 回復は eat：eatHealRatio、sleep：sleepHealRatio、knockout：wakeHpRatio。
  * 戻すかの判定は clock.ms >= away.returnAt。早回し（fastForward.js）は最後の刻みを戻る時刻ちょうどに合わせることでこれに頼る。
  * @param {import('./town.js').Town} town 街（map・clock・people を使う）
