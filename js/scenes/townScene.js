@@ -70,7 +70,7 @@ export class TownScene extends Scene {
   }
 
   /**
-   * 画面の左上のカメラの位置を、プレイヤーを追う形で求める（update の view と draw が同じ求め方を使う。update は stepTown でプレイヤーが動く前、draw は動いた後に呼ぶので、値は違いうる）。
+   * 画面の左上のカメラの位置を、プレイヤーを追う形で求める（戻りのズームのカメラは、決着の後に書き戻したプレイヤーの位置から求めたこの値を渡す）（update の view と draw が同じ求め方を使う。update は stepTown でプレイヤーが動く前、draw は動いた後に呼ぶので、値は違いうる）。
    * @returns {{ x: number, y: number }} 街のドットでの画面の左上
    */
   cameraPosition() {
@@ -91,6 +91,7 @@ export class TownScene extends Scene {
    * いれば、押されている歩きのキーを歩く向きにして街を1ティック進め、二人がコインを出していたら
    * ズームのつなぎ（見せ方だけの状態）と戦闘のシーンを作って zoomToBattle に渡す。結果は街のルールに渡し、
    * プレイヤーがいなければ（HP が0）暗いまま渡す暗転（fadeToTown）で、いれば zoomToTown で街へ戻る。
+   * 戻りのズームのカメラは、endPlayerFight が位置を書き戻した後のプレイヤーの位置から求める（cameraPosition）。
    * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
    * 進めた後に1位の表示の部品へ今の順位を渡す。
    * 呼ぶ場所は update の中だけ（シーンの操作を含むため）。
@@ -111,6 +112,7 @@ export class TownScene extends Scene {
       const link = createZoomLink({
         town: this.town,
         opponent: fight.opponent,
+        stage: fight.setup.stage,
         camera: this.cameraPosition(),
         townPainter: this.townPainter,
         personPainter: this.personPainter,
@@ -124,7 +126,7 @@ export class TownScene extends Scene {
           onResult: (outcome) => {
             endPlayerFight(this.town, outcome);
             if (isAway(this.town.player)) fadeToTown(darkAwayScene(this.awayView()));
-            else zoomToTown(link);
+            else zoomToTown(link, outcome, this.cameraPosition());
           },
         }),
       );

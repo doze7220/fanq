@@ -19,6 +19,7 @@ export class BattleScene extends Scene {
    * 戦闘に要る材料を覚える（`Engine` は使わない。Engine.start の前に作られうるため）。
    * @param {object} setup 戦闘の材料
    * @param {import('../rules/battle.js').FighterSetup[]} setup.fighters 二人の始まりの状態（0 がプレイヤー、1 が NPC）
+   * @param {import('../rules/battleStage.js').BattleStage} [setup.stage] 戦闘の舞台（街から入ったときは beginPlayerFight が返したもの）。渡さないとき（開発用の起動方法）は createBattle の既定 standardStage()
    * @param {number[]} setup.looks 二人の見た目の番号（fighters と同じ順）
    * @param {import('../rules/npcFighting.js').NpcStyle} setup.npcStyle NPC の戦い方
    * @param {number} setup.seed NPC の戦い方の乱数の種
@@ -26,9 +27,10 @@ export class BattleScene extends Scene {
    * @param {function(CanvasRenderingContext2D): void} [setup.drawBackdrop] 背景の描き方。街から入ったときは街のシーンがズームのつなぎの描き方（街並みの背景）を渡す。渡さないとき（開発用の起動方法）は単色の背景（drawBattleBackdrop）
    * @param {?function(CanvasRenderingContext2D): void} [setup.drawOverlay] 二人の後・表示の前に重ねる描き方（時間帯の色合いなど）。渡さないときは重ねるものは無し
    */
-  constructor({ fighters, looks, npcStyle, seed, onResult = () => {}, drawBackdrop = drawBattleBackdrop, drawOverlay = null }) {
+  constructor({ fighters, stage, looks, npcStyle, seed, onResult = () => {}, drawBackdrop = drawBattleBackdrop, drawOverlay = null }) {
     super();
     this.fighterSetups = fighters;
+    this.stage = stage;
     this.looks = looks;
     this.npcStyle = npcStyle;
     this.seed = seed;
@@ -42,7 +44,7 @@ export class BattleScene extends Scene {
    * @returns {void}
    */
   init() {
-    this.battle = createBattle({ fighters: this.fighterSetups });
+    this.battle = createBattle({ fighters: this.fighterSetups, stage: this.stage });
     this.npcBrain = createNpcBrain(this.npcStyle, createRng(this.seed));
     this.fighterPainter = new FighterPainter(this.looks);
     /** まだティックに渡していないパンチの種類（PUNCH_KINDS の値）。なければ null。 */
