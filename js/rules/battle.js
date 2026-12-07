@@ -22,7 +22,7 @@ import { facingAt, moveFighters, standardStage } from './battleStage.js';
  */
 
 /**
- * 1試合の状態。fighters[0] がシーンではプレイヤー。立ち位置は stage.startXs で決まる。
+ * 1試合の状態。fighters[0] がシーンではプレイヤー。どちらが左かは stage.startXs で決まる（プレイヤーが右に立つこともある）。
  * @typedef {Object} Battle
  * @property {[import('./fighter.js').Fighter, import('./fighter.js').Fighter]} fighters 二人
  * @property {import('./battleStage.js').BattleStage} stage 舞台（左右の端と始まりの立ち位置）
@@ -32,11 +32,11 @@ import { facingAt, moveFighters, standardStage } from './battleStage.js';
  */
 
 /**
- * 試合の結果（後で街に戻す、残りの HP を含む）。
+ * 試合の結果（後で街に戻す、残りの HP と終わりの足元の x を含む）。
  * @typedef {Object} BattleOutcome
  * @property {0|1|null} winner 勝った側の添字。引き分けは null
  * @property {'ko'|'doubleKo'|'timeUp'} reason 決着の理由
- * @property {[{hp: number}, {hp: number}]} fighters 二人の残りの HP
+ * @property {[{hp: number, x: number}, {hp: number, x: number}]} fighters 二人の残りの HP と終わりの足元の x（戦闘の画面のドット。fighters の添字と同じ順）
  */
 
 /**
@@ -118,7 +118,7 @@ export function stepBattle(battle, inputs, dt) {
 /**
  * 試合の結果を取り出す。
  * @param {Battle} battle 試合
- * @returns {BattleOutcome|null} 決着前は null。決着後は勝敗と二人の残りの HP
+ * @returns {BattleOutcome|null} 決着前は null。決着後は勝敗と二人の残りの HP・終わりの足元の x
  */
 export function battleOutcome(battle) {
   if (battle.result === null) return null;
@@ -127,8 +127,8 @@ export function battleOutcome(battle) {
     winner: battle.result.winner,
     reason: battle.result.reason,
     fighters: [
-      { hp: a.hp },
-      { hp: b.hp },
+      { hp: a.hp, x: a.x },
+      { hp: b.hp, x: b.x },
     ],
   };
 }

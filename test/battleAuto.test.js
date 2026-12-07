@@ -5,7 +5,10 @@ import { runAutoBattle, createAutoBattle, advanceAutoBattle } from '../js/rules/
 import { rollNpcStats } from '../js/rules/fighterStats.js';
 import { rollNpcStyle } from '../js/rules/npcFighting.js';
 import { createRng } from '../js/rules/rng.js';
-import { BATTLE } from '../js/tuning.js';
+import { BATTLE, TOWN } from '../js/tuning.js';
+import { parseTownMap } from '../js/rules/townMap.js';
+import { stageFromTown } from '../js/rules/townStage.js';
+import { standardStage } from '../js/rules/battleStage.js';
 
 /**
  * 試す種の並び。
@@ -98,6 +101,53 @@ test('少しずつ進めた結果は、同じ材料・同じ種の runAutoBattle
     assert.deepEqual(advanceToEnd(seed, 1000 / 60), expected, `seed ${seed}: 1000/60 ms`);
     assert.deepEqual(advanceToEnd(seed, 100), expected, `seed ${seed}: 100 ms`);
   }
+});
+
+/**
+ * 地図から作った舞台（二人の間は開けた所。プレイヤー側が右に立つ）。
+ * @returns {import('../js/rules/battleStage.js').BattleStage} 舞台
+ */
+function mapStage() {
+  const tile = TOWN.tileDots;
+  const rows = [];
+  for (let r = 0; r < 3; r += 1) rows.push((r === 0 ? '@' : ',') + ','.repeat(29));
+  const map = parseTownMap(rows);
+  const y = 2 * tile;
+  return stageFromTown(map, { x: 16 * tile, y }, { x: 14 * tile, y });
+}
+
+test('地図から作った舞台を渡しても、必ず決着し、同じ種で同じ結果になる', () => {
+  const stage = mapStage();
+  for (const seed of SEEDS) {
+    const a = runAutoBattle({ fighters: rollFighters(seed), seed, stage });
+    const b = runAutoBattle({ fighters: rollFighters(seed), seed, stage });
+    assert.ok(REASONS.includes(a.reason), `seed ${seed}: reason ${a.reason}`);
+    assert.deepEqual(a, b);
+    for (const f of a.fighters) assert.ok(f.x >= stage.left && f.x <= stage.right);
+  }
+});
+
+test('地図から作った舞台でも、少しずつ進めた結果は runAutoBattle と同じ', () => {
+  const stage = mapStage();
+  for (const seed of SEEDS.slice(0, 8)) {
+    const expected = runAutoBattle({ fighters: rollFighters(seed), seed, stage });
+    for (const dt of [1000 / 60, 100]) {
+      const auto = createAutoBattle({ fighters: rollFighters(seed), seed, stage });
+      let outcome = null;
+      for (let i = 0; i < Math.ceil((BATTLE.timeLimitMs * 2) / dt) + 10 && !outcome; i++) outcome = advanceAutoBattle(auto, dt);
+      assert.deepEqual(outcome, expected, `seed ${seed}: dt ${dt}`);
+    }
+  }
+});
+
+test('渡した舞台の始まりの立ち位置・向きで始まる（舞台を省略すると決まった舞台）', () => {
+  const stage = mapStage();
+  const auto = createAutoBattle({ fighters: rollFighters(1), seed: 1, stage });
+  assert.equal(auto.battle.stage, stage);
+  assert.deepEqual(auto.battle.fighters.map((f) => f.x), stage.startXs);
+  assert.equal(auto.battle.fighters[0].facing, -1);
+  const plain = createAutoBattle({ fighters: rollFighters(1), seed: 1 });
+  assert.deepEqual(plain.battle.stage, standardStage());
 });
 
 test('stepMs 未満の dt では試合が進まない', () => {

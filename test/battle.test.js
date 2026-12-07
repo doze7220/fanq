@@ -7,7 +7,9 @@ import { FIGHTER_ACTIONS as A, NO_INPUT, PUNCH_KINDS as K } from '../js/rules/fi
 import { playerStats } from '../js/rules/fighterStats.js';
 import { bodyGap, standardStage } from '../js/rules/battleStage.js';
 import { battleOutcome, createBattle, stepBattle } from '../js/rules/battle.js';
-import { BATTLE, BATTLE_VIEW, PUNCH } from '../js/tuning.js';
+import { BATTLE, BATTLE_VIEW, PUNCH, TOWN } from '../js/tuning.js';
+import { parseTownMap } from '../js/rules/townMap.js';
+import { stageFromTown } from '../js/rules/townStage.js';
 
 /** テストの1ティックの長さ（ミリ秒。小数の誤差を避けるため整数にする）。 */
 const DT = 10;
@@ -370,5 +372,29 @@ test('battleOutcome：決着前は null、決着後は勝敗と残りの HP', ()
   const outcome = battleOutcome(battle);
   assert.equal(outcome.winner, 0);
   assert.equal(outcome.reason, 'ko');
-  assert.deepEqual(outcome.fighters, [{ hp: battle.fighters[0].hp }, { hp: 0 }]);
+  assert.deepEqual(outcome.fighters, [
+    { hp: battle.fighters[0].hp, x: battle.fighters[0].x },
+    { hp: 0, x: battle.fighters[1].x },
+  ]);
+});
+
+test('地図から作った舞台でプレイヤーが右に立つと、プレイヤーは左向きで、前へ歩くと x が減る。結果に終わりの x が入る', () => {
+  const tile = TOWN.tileDots;
+  const rows = [];
+  for (let r = 0; r < 3; r += 1) rows.push((r === 0 ? '@' : ',') + ','.repeat(29));
+  const map = parseTownMap(rows);
+  const y = 2 * tile;
+  const stage = stageFromTown(map, { x: 15 * tile + 3 * tile, y }, { x: 15 * tile, y });
+  assert.ok(stage.startXs[0] > stage.startXs[1]);
+  const battle = make({ stage, timeLimitMs: 30 * DT });
+  assert.equal(battle.fighters[0].facing, -1);
+  assert.equal(battle.fighters[1].facing, 1);
+  const startX = battle.fighters[0].x;
+  for (let i = 0; i < 10; i++) stepBattle(battle, [{ move: 1, punch: null }, NO_INPUT], DT);
+  assert.ok(battle.fighters[0].x < startX);
+  assert.ok(bodyGap(battle.fighters[1], battle.fighters[0]) > -1e-9);
+  runUntil(battle, () => [NO_INPUT, NO_INPUT], (b) => b.result !== null);
+  const outcome = battleOutcome(battle);
+  assert.equal(outcome.fighters[0].x, battle.fighters[0].x);
+  assert.equal(outcome.fighters[1].x, battle.fighters[1].x);
 });

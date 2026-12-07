@@ -27,11 +27,11 @@ import { createRng } from './rng.js';
 /**
  * 両者を NPC の戦い方が操作する、少しずつ進められる戦闘を作る。
  * 乱数は seed から作った1つの createRng だけから引き、二人の戦い方の状態をこの順（0, 1）に作るので、同じ種なら同じ進み方になる。
- * @param {{ fighters: [AutoFighterSetup, AutoFighterSetup], seed: number, stepMs?: number, timeLimitMs?: number }} options 二人の材料・乱数の種・1刻み（省略は BATTLE.simStepMs）・制限時間（省略は BATTLE.timeLimitMs）
+ * @param {{ fighters: [AutoFighterSetup, AutoFighterSetup], seed: number, stage?: import('./battleStage.js').BattleStage, stepMs?: number, timeLimitMs?: number }} options 二人の材料・乱数の種・舞台（省略は createBattle の既定 standardStage()。undefined を渡しても同じ）・1刻み（省略は BATTLE.simStepMs）・制限時間（省略は BATTLE.timeLimitMs）
  * @returns {AutoBattle} 作った戦闘（持ち越しは 0）
  */
-export function createAutoBattle({ fighters, seed, stepMs = BATTLE.simStepMs, timeLimitMs = BATTLE.timeLimitMs }) {
-  const battle = createBattle({ fighters, timeLimitMs });
+export function createAutoBattle({ fighters, seed, stage, stepMs = BATTLE.simStepMs, timeLimitMs = BATTLE.timeLimitMs }) {
+  const battle = createBattle({ fighters, stage, timeLimitMs });
   const rng = createRng(seed);
   const brains = [createNpcBrain(fighters[0].style, rng), createNpcBrain(fighters[1].style, rng)];
   return { battle, brains, stepMs, carryMs: 0 };
@@ -75,11 +75,11 @@ export function advanceAutoBattle(auto, dt) {
  * 両者を NPC の戦い方が操作する戦闘を、描画なしで決着まで進める。
  * createAutoBattle と1刻みのくり返しでできている。制限時間で必ず決着するため、回数の上限（制限時間 / 刻み + 1）を超えたら Error を投げる（起きないことの保険）。
  * 乱数の引き方は createAutoBattle のとおりなので、同じ種なら同じ結果になる。
- * @param {{ fighters: [AutoFighterSetup, AutoFighterSetup], seed: number, stepMs?: number, timeLimitMs?: number }} options 二人の材料・乱数の種・1刻み（省略は BATTLE.simStepMs）・制限時間（省略は BATTLE.timeLimitMs）
- * @returns {import('./battle.js').BattleOutcome} 決着の結果（勝敗と二人の残りの HP）
+ * @param {{ fighters: [AutoFighterSetup, AutoFighterSetup], seed: number, stage?: import('./battleStage.js').BattleStage, stepMs?: number, timeLimitMs?: number }} options 二人の材料・乱数の種・舞台（省略は createBattle の既定 standardStage()）・1刻み（省略は BATTLE.simStepMs）・制限時間（省略は BATTLE.timeLimitMs）
+ * @returns {import('./battle.js').BattleOutcome} 決着の結果（勝敗と二人の残りの HP・終わりの足元の x）
  */
-export function runAutoBattle({ fighters, seed, stepMs = BATTLE.simStepMs, timeLimitMs = BATTLE.timeLimitMs }) {
-  const auto = createAutoBattle({ fighters, seed, stepMs, timeLimitMs });
+export function runAutoBattle({ fighters, seed, stage, stepMs = BATTLE.simStepMs, timeLimitMs = BATTLE.timeLimitMs }) {
+  const auto = createAutoBattle({ fighters, seed, stage, stepMs, timeLimitMs });
   const maxSteps = Math.ceil(timeLimitMs / stepMs) + 1;
   for (let step = 0; step < maxSteps; step++) {
     if (stepOnce(auto)) return battleOutcome(auto.battle);
