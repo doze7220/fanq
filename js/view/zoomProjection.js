@@ -1,5 +1,5 @@
 /**
- * 責務: ズームの見せ方の計算（並び直し・カメラ・倍率・地面のつぶれ方・透明度・街のドットから画面の位置への写し方・時間の割り振り）。
+ * 責務: ズームの見せ方の計算（二人の位置の補間・カメラ・倍率・地面のつぶれ方・透明度・街のドットから画面の位置への写し方・時間の割り振り）。
  * oz を import しない（js/tuning.js だけ。test/ から読む）。描かない。ルールの状態を読まない。
  */
 import { PIXEL, BATTLE_VIEW, SCREEN, ZOOM } from '../tuning.js';
@@ -11,13 +11,13 @@ import { PIXEL, BATTLE_VIEW, SCREEN, ZOOM } from '../tuning.js';
  * @property {number} squash 地面の縦のつぶれ方（1 でつぶれない）
  * @property {number} anchorX つぶす中心（origin）が来る画面の x（論理座標のピクセル）
  * @property {number} anchorY つぶす中心（origin）が来る画面の y（論理座標のピクセル）
- * @property {number} originX つぶす中心の街の x（ドット。並び直したプレイヤーの足元）
- * @property {number} originY つぶす中心の街の y（ドット。並び直したプレイヤーの足元）
+ * @property {number} originX つぶす中心の街の x（ドット。舞台の townOrigin.x：映す範囲の左端）
+ * @property {number} originY つぶす中心の街の y（ドット。舞台の townOrigin.y：そろえた縦の位置）
  * @property {number} fadeAlpha 屋根と手前の立て看板の透明度（0〜1）
  */
 
 /**
- * 二人の並び直した位置の組。座標は街のドット。
+ * 二人の位置の組（並び直した位置・戻りのズームの補間の端）。座標は街のドット。
  * @typedef {{ player: { x: number, y: number }, opponent: { x: number, y: number } }} LineUp
  */
 
@@ -40,29 +40,11 @@ function smooth(t) {
 }
 
 /**
- * 二人を横一列に並べ直した位置を求める。プレイヤーが左、相手が右（相手が左にいたときも）。
- * 二人の間隔は戦闘の画面の二人の間隔（街のドットと戦闘の画面のドットは同じ大きさ）。
- * 中心と足元の y は整数にそろえる（ズームの終わりの1コマでドットがそろうため）。
- * @param {{ x: number, y: number }} player プレイヤーの今の位置（街のドット）
- * @param {{ x: number, y: number }} opponent 相手の今の位置（街のドット）
- * @returns {LineUp} 並び直した位置（街のドット）
- */
-export function lineUpPlacement(player, opponent) {
-  const gap = BATTLE_VIEW.npcX - BATTLE_VIEW.playerX;
-  const cx = Math.round((player.x + opponent.x) / 2);
-  const footY = Math.round((player.y + opponent.y) / 2);
-  const px = cx - Math.floor(gap / 2);
-  return {
-    player: { x: px, y: footY },
-    opponent: { x: px + gap, y: footY },
-  };
-}
-
-/**
- * 並び直す前の位置から並び直した位置まで、直線で補間した二人の位置と、そこまで歩いた距離を求める。
- * @param {LineUp} start 並び直す前の位置（街のドット）
- * @param {LineUp} lineUp 並び直した位置（街のドット）
- * @param {number} u 並び直しの進み具合（0〜1。範囲外は収める）
+ * 始まりの位置から終わりの位置まで、直線で補間した二人の位置と、そこまで歩いた距離を求める。
+ * 並び直し（街 → 戦闘）にも、戻りのズームの位置の補間にも使う。並び直した位置は舞台の値から呼ぶ側が求める。
+ * @param {LineUp} start 始まりの位置（街のドット）
+ * @param {LineUp} lineUp 終わりの位置（街のドット）
+ * @param {number} u 補間の進み具合（並び直しではその進み具合、戻りのズームではズームの進み具合。0〜1。範囲外は収める）
  * @returns {{ player: { x: number, y: number, walked: number }, opponent: { x: number, y: number, walked: number } }} 補間した位置と歩いた距離（ドット）
  */
 export function lerpLineUp(start, lineUp, u) {
@@ -86,35 +68,36 @@ export function lerpLineUp(start, lineUp, u) {
 
 /**
  * ズームのつなぎの経過時間を、並び直しの進み具合・ズームの進み具合・終わったかに割り振る。
- * 'in'（街 → 戦闘）は並び直し → ズーム、'out'（戦闘 → 街）は逆の動き（ズーム 1 → 0 → 並び直し 1 → 0）。
+ * 'in'（街 → 戦闘）は並び直し → ズーム（done は lineUpMs + zoomMs）。
+ * 'out'（戦闘 → 街）は逆の並び直しをせず、ズームだけ 1 → 0（lineUp は常に 0、done は zoomMs）。
  * @param {number} elapsedMs つなぎを始めてからの経過時間（ミリ秒）
  * @param {'in'|'out'} direction 入る（in）か戻る（out）か
  * @returns {{ lineUp: number, zoom: number, done: boolean }} 並び直しの進み具合（0〜1）・ズームの進み具合（0〜1）・終わったか
  */
 export function zoomTimeline(elapsedMs, direction) {
-  const done = elapsedMs >= ZOOM.lineUpMs + ZOOM.zoomMs;
   if (direction === 'in') {
     return {
       lineUp: clamp01(elapsedMs / ZOOM.lineUpMs),
       zoom: clamp01((elapsedMs - ZOOM.lineUpMs) / ZOOM.zoomMs),
-      done,
+      done: elapsedMs >= ZOOM.lineUpMs + ZOOM.zoomMs,
     };
   }
   return {
     zoom: 1 - clamp01(elapsedMs / ZOOM.zoomMs),
-    lineUp: 1 - clamp01((elapsedMs - ZOOM.zoomMs) / ZOOM.lineUpMs),
-    done,
+    lineUp: 0,
+    done: elapsedMs >= ZOOM.zoomMs,
   };
 }
 
 /**
  * ズームの進み具合から1コマのズームの値を求める。
  * t = 0 は街の画面と同じ写し方（scale = PIXEL.scale、squash = 1）。
- * t = 1 で並び直したプレイヤーの足元が (BATTLE_VIEW.playerX, BATTLE_VIEW.footY) × BATTLE_VIEW.scale に来る
- * （相手の足元は origin.x + 間隔 → BATTLE_VIEW.npcX × BATTLE_VIEW.scale）。
+ * t = 1 で origin（舞台の townOrigin）が (0, BATTLE_VIEW.footY × BATTLE_VIEW.scale) に来る。
+ * すると街のドット wx の点は (wx − origin.x) × BATTLE_VIEW.scale ＝ 戦闘の画面の x × scale に写り、戦闘の画面と同じになる。
+ * t = 0 では origin が打ち消し合い、カメラだけで決まる。
  * 戦闘の画面と位置を合わせる決まりはここだけで持つ。
  * @param {{ camera: { x: number, y: number }, origin: { x: number, y: number }, t: number }} args
- *   camera は街の画面のカメラの位置（街のドット）、origin はつぶす中心（並び直したプレイヤーの足元。街のドット）、t はズームの進み具合（0〜1。範囲外は収める）
+ *   camera は街の画面のカメラの位置（街のドット）、origin はつぶす中心（舞台の townOrigin：映す範囲の左端・そろえた縦の位置。街のドット。整数）、t はズームの進み具合（0〜1。範囲外は収める）
  * @returns {ZoomFrame} 1コマのズームの値
  */
 export function zoomFrame({ camera, origin, t }) {
@@ -124,7 +107,7 @@ export function zoomFrame({ camera, origin, t }) {
   const squash = Math.sin((pitchDeg * Math.PI) / 180);
   const a0x = (origin.x - camera.x) * PIXEL.scale;
   const a0y = (origin.y - camera.y) * PIXEL.scale;
-  const a1x = BATTLE_VIEW.playerX * BATTLE_VIEW.scale;
+  const a1x = 0;
   const a1y = BATTLE_VIEW.footY * BATTLE_VIEW.scale;
   return {
     scale,

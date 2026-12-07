@@ -1,8 +1,7 @@
-/** 責務: ズームの計算（js/view/zoomProjection.js）の始まり・終わりの位置合わせ・つぶれ方・透明度・並び直し・時間の割り振りを確かめる。 */
+/** 責務: ズームの計算（js/view/zoomProjection.js）の始まり・終わりの位置合わせ（origin が戦闘の画面の左端・足元の線に来る）・つぶれ方・透明度・位置の補間・時間の割り振りを確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  lineUpPlacement,
   lerpLineUp,
   zoomTimeline,
   zoomFrame,
@@ -17,8 +16,6 @@ import { PIXEL, BATTLE_VIEW, SCREEN, ZOOM, VIEW, TOWN } from '../js/tuning.js';
 
 /** テストで使う、カメラの位置（街のドット）。 */
 const CAMERA = { x: 100, y: 60 };
-/** 戦闘の始まりの、左右の人の足元の間（ドット）。 */
-const GAP = BATTLE_VIEW.npcX - BATTLE_VIEW.playerX;
 
 /**
  * 値が近いことを確かめる。
@@ -43,19 +40,42 @@ test('始まり（t=0）は街の画面と同じ写し方', () => {
   }
 });
 
-test('終わり（t=1）は戦闘の画面の二人の位置・大きさに合う', () => {
-  const lu = lineUpPlacement({ x: 233, y: 151 }, { x: 260, y: 160 });
-  const f = zoomFrame({ camera: CAMERA, origin: lu.player, t: 1 });
+test('終わり（t=1）は origin が (0, footY × scale) に来て、戦闘の画面の x × scale に写る', () => {
+  const origin = { x: 233, y: 151 };
+  const f = zoomFrame({ camera: CAMERA, origin, t: 1 });
   assert.equal(f.scale, BATTLE_VIEW.scale);
   near(f.squash, Math.sin((ZOOM.lookDownDeg * Math.PI) / 180));
   assert.equal(f.fadeAlpha, 0);
-  const p = billboardPlacement(f, lu.player.x, lu.player.y);
-  const o = billboardPlacement(f, lu.opponent.x, lu.opponent.y);
-  assert.equal(p.x, BATTLE_VIEW.playerX * BATTLE_VIEW.scale);
-  assert.equal(p.y, BATTLE_VIEW.footY * BATTLE_VIEW.scale);
-  assert.equal(o.x, BATTLE_VIEW.npcX * BATTLE_VIEW.scale);
+  const o = billboardPlacement(f, origin.x, origin.y);
+  assert.equal(o.x, 0);
   assert.equal(o.y, BATTLE_VIEW.footY * BATTLE_VIEW.scale);
-  assert.equal(p.scale, BATTLE_VIEW.scale);
+  assert.equal(o.scale, BATTLE_VIEW.scale);
+  for (const sx of [10, 37, 120]) {
+    const p = billboardPlacement(f, origin.x + sx, origin.y);
+    assert.equal(p.x, sx * BATTLE_VIEW.scale);
+    assert.equal(p.y, BATTLE_VIEW.footY * BATTLE_VIEW.scale);
+  }
+});
+
+test('t=0 はカメラだけで決まる（origin を変えても同じ）、t=1 は origin だけで決まる（カメラを変えても同じ）', () => {
+  const pts = [[100, 60], [230, 150], [400, 300]];
+  const a = zoomFrame({ camera: CAMERA, origin: { x: 230, y: 150 }, t: 0 });
+  const b = zoomFrame({ camera: CAMERA, origin: { x: 17, y: 33 }, t: 0 });
+  for (const [wx, wy] of pts) {
+    const ga = groundToScreen(a, wx, wy);
+    const gb = groundToScreen(b, wx, wy);
+    near(ga.x, gb.x);
+    near(ga.y, gb.y);
+  }
+  const origin = { x: 230, y: 150 };
+  const c = zoomFrame({ camera: CAMERA, origin, t: 1 });
+  const d = zoomFrame({ camera: { x: 3, y: 9 }, origin, t: 1 });
+  for (const [wx, wy] of pts) {
+    const gc = groundToScreen(c, wx, wy);
+    const gd = groundToScreen(d, wx, wy);
+    near(gc.x, gd.x);
+    near(gc.y, gd.y);
+  }
 });
 
 test('立て看板の足元は、つぶれ方によらず足元の線の上にある', () => {
@@ -86,23 +106,9 @@ test('透明度：始まり 1・終わり 0、手前だけが薄くなる', () =
   assert.equal(billboardAlpha(fm, 90), 1);
 });
 
-test('並び直し：中点を中心にプレイヤーが左・相手が右、y がそろう', () => {
-  const a = lineUpPlacement({ x: 100, y: 50 }, { x: 140, y: 70 });
-  assert.equal(a.player.y, 60);
-  assert.equal(a.opponent.y, 60);
-  assert.equal(a.opponent.x - a.player.x, GAP);
-  assert.equal(a.player.x, 120 - Math.floor(GAP / 2));
-  const b = lineUpPlacement({ x: 140, y: 50 }, { x: 100, y: 70 });
-  assert.ok(b.player.x < b.opponent.x);
-  assert.equal(b.opponent.x - b.player.x, GAP);
-  assert.equal(b.player.x, a.player.x);
-  const c = lineUpPlacement({ x: 100.5, y: 50 }, { x: 141, y: 71 });
-  assert.ok(Number.isInteger(c.player.x) && Number.isInteger(c.player.y));
-});
-
 test('lerpLineUp：端の位置と歩いた距離', () => {
   const start = { player: { x: 100, y: 50 }, opponent: { x: 140, y: 70 } };
-  const lu = lineUpPlacement(start.player, start.opponent);
+  const lu = { player: { x: 112, y: 60 }, opponent: { x: 150, y: 60 } };
   const l0 = lerpLineUp(start, lu, 0);
   assert.deepEqual([l0.player.x, l0.player.y, l0.player.walked], [100, 50, 0]);
   assert.equal(l0.opponent.walked, 0);
@@ -127,14 +133,18 @@ test('zoomTimeline：in・out の端と done', () => {
   assert.equal(i1.done, false);
   const i2 = zoomTimeline(total, 'in');
   assert.deepEqual(i2, { lineUp: 1, zoom: 1, done: true });
+  assert.equal(zoomTimeline(total - 1, 'in').done, false);
   const o0 = zoomTimeline(0, 'out');
-  assert.deepEqual(o0, { lineUp: 1, zoom: 1, done: false });
+  assert.deepEqual(o0, { lineUp: 0, zoom: 1, done: false });
   const o1 = zoomTimeline(ZOOM.zoomMs, 'out');
-  assert.equal(o1.zoom, 0);
-  assert.equal(o1.lineUp, 1);
-  const o2 = zoomTimeline(total, 'out');
-  assert.deepEqual(o2, { lineUp: 0, zoom: 0, done: true });
-  assert.equal(zoomTimeline(total - 1, 'out').done, false);
+  assert.deepEqual(o1, { lineUp: 0, zoom: 0, done: true });
+  assert.equal(zoomTimeline(ZOOM.zoomMs - 1, 'out').done, false);
+  assert.ok(Math.abs(zoomTimeline(ZOOM.zoomMs / 2, 'out').zoom - 0.5) < 1e-9);
+  // 逆の並び直しが無い：途中も、zoomMs 以降も lineUp は 0
+  for (const ms of [1, ZOOM.zoomMs / 2, ZOOM.zoomMs, total]) {
+    assert.equal(zoomTimeline(ms, 'out').lineUp, 0);
+  }
+  assert.equal(zoomTimeline(total, 'out').zoom, 0);
 });
 
 test('groundRectToScreen：隣のマスの間にすき間が出ない', () => {
