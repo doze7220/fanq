@@ -276,6 +276,21 @@ test('読み: 歩きはパンチの読みを変えず、moveRead に帯なしで
   assert.equal(sight.punchRead.count, count);
   assert.ok(readStrength(sight.moveRead, SEEN_LOOKS.forward) > 0);
   assert.equal(readStrength(sight.moveRead, SEEN_LOOKS.back), 0);
+  // 後ろへ歩く（facing -1 なので x が増える）と立ちをくり返しても、パンチの読みは変わらない
+  const punchRead = { ...sight.punchRead };
+  for (let i = 0; i < NPC_MIND.readAfterRepeats; i++) {
+    opp.action = FIGHTER_ACTIONS.walk;
+    opp.x += 1;
+    watchOpponent(sight, opp, clock.t);
+    perceiveOpponent(sight, self, clock.t, rng, 0);
+    clock.t += STEP;
+    opp.action = FIGHTER_ACTIONS.idle;
+    watchOpponent(sight, opp, clock.t);
+    perceiveOpponent(sight, self, clock.t, rng, 0);
+    clock.t += STEP;
+  }
+  assert.deepEqual(sight.punchRead, punchRead);
+  assert.equal(readStrength(sight.moveRead, SEEN_LOOKS.forward), 0);
 });
 
 test('読み: 振りかぶりを見落としても出でストレートを覚える', () => {

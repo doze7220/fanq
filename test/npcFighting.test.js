@@ -187,8 +187,8 @@ function style(aggression, guarding, straightBias, smarts) {
   return { aggression, guarding, straightBias, smarts };
 }
 
-/** 真ん中あたりの自分の x。 */
-const MID = 120;
+/** 標準の舞台の足元の範囲の真ん中の自分の x。 */
+const MID = (footRange(standardStage()).min + footRange(standardStage()).max) / 2;
 
 test('npcBattleInput はいつも決まった形の入力を毎回新しいオブジェクトで返す', () => {
   const inputs = drive({

@@ -59,7 +59,7 @@ function rollRange(span, rng) {
 }
 
 /**
- * NPC の癖を乱数から作る。引く順は aggression → guarding → straightBias（すべて rng.range(min, max)）。smarts は NPC_STYLE.smarts（乱数を引かない。本サブフェイズは全員同じ）。
+ * NPC の癖を乱数から作る。引く順は aggression → guarding → straightBias（すべて rng.range(min, max)）。smarts は NPC_STYLE.smarts（乱数を引かない。今は全員同じ）。
  * @param {{ range: function(number, number): number }} rng 乱数（js/rules/rng.js の createRng の戻り値）
  * @returns {NpcStyle} 癖と頭のよさ
  */
@@ -306,7 +306,7 @@ function thinkByBand(brain, band, selfAtWall, opponentAtWall) {
  *  2. 事実：band = reachBand(self, sight.body)（届くかは inReach で求め、数え直さない）、selfAtWall・opponentAtWall は roomBehind（battleStage.js）が wallNearDots 以下か。bandEntered・lastBand。
  *  3. 反応（sight.changed のときだけ）：reactToLook。新しい企ては、まだ実行していない企てを置き換える。
  *  4. 読みと考える（実行待ちの企てが無いときだけ）：考える刻み（untilThinkMs ≤ 0。untilThinkMs += nextThinkMs）か帯に入った刻みなら読み（answerRead）を試し、何も立てず考える刻みなら帯ごとに考える（thinkByBand）。
- *  5. 企ての実行：時刻が来た企て（パンチの候補・歩き）を実行して消す。踏み込む企てで帯が jab になった刻みにジャブを候補にして歩きの企てを終える。
+ *  5. 企ての実行：時刻が来た企て（パンチの候補・歩き）を実行して消す。踏み込む企てで帯が jab になった刻みは、パンチの候補が無ければジャブを候補にし、すでに候補があってもどちらも歩きの企てを終える（歩き続けない）。
  *  6. 出す：パンチの候補を帯で絞る（ジャブは帯が jab のときだけ、ストレートは帯が out でないときだけ。合わなければ null）。move は企ての続く間だけ planMove、そうでなければ 0。
  * 相手の戦う人の状態（HP・ステータス・holdingBack・動きの長さなど）は読まず、npcSight.js の見た目（少し前のもの）だけで決める。
  * 下がる・ガードはどちらも move −1（ガードになるかは battleHit.js の決まり。NPC は判断しない）。パンチを出せないときに出した分はルールが捨てる（NPC は判断しない）。
@@ -351,8 +351,8 @@ export function npcBattleInput(brain, self, opponent, stage, dt) {
     brain.intentMove = null;
   }
   if (brain.planStepIn && brain.clockMs >= brain.planUntilMs) brain.planStepIn = false;
-  if (brain.planStepIn && band === REACH_BANDS.jab && candidate === null) {
-    candidate = PUNCH_KINDS.jab;
+  if (brain.planStepIn && band === REACH_BANDS.jab) {
+    if (candidate === null) candidate = PUNCH_KINDS.jab;
     planWalk(brain, 0, 0, false);
   }
 

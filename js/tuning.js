@@ -213,12 +213,12 @@ export const NPC_FIGHTER = Object.freeze({
 });
 
 /**
- * NPC の戦い方の癖の幅と、本サブフェイズの全員の頭のよさ。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。
- * 幅の意味：aggression は攻めっ気（前へ出る・手を出す多さ）、guarding はガードのしやすさ（下がってガードする多さ）、straightBias はジャブも届くときにストレートを選ぶ確率。smarts は頭のよさ（反応の速さ・見間違いとためらいの少なさ・読みの正確さをまとめて変える1つの数値。0 が鈍く 1 が鋭い。NPC_MIND を通して働きの数値になる）で、本サブフェイズは全員同じ値（乱数を引かない。後の Phase で NPC ごとに違う値を入れる所）。
+ * NPC の戦い方の癖の幅と、全員の頭のよさ。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。
+ * 幅の意味：aggression は攻めっ気（前へ出る・手を出す多さ）、guarding はガードのしやすさ（下がってガードする多さ）、straightBias はジャブも届くときにストレートを選ぶ確率。smarts は頭のよさ（反応の速さ・見間違いとためらいの少なさ・読みの正確さをまとめて変える1つの数値。0 が鈍く 1 が鋭い。NPC_MIND を通して働きの数値になる）で、今は全員同じ値（乱数を引かない）。NPC ごとに違う値を入れると強さの順を作れる。
  * 値を変えるときは次の関係を守る。
  *  - aggression・guarding・straightBias の幅は 0 以上 1 以下。smarts は 0 以上 1 以下。
  *  - aggression.max × (1 + NPC_MIND.pressBonus) < 1（近づく確率が 1 にならない＝ずっと突っ込み続けない。今 0.9）。
- *  - 強さの目安：本サブフェイズは全員がプレイヤーに楽に負ける程度。人間 vs NPC の勝ちやすさは ?battle の戦績とテストプレイで確かめ、NPC_STYLE・NPC_MIND の値だけで直す。NPC 同士の勝率は難しさの目安にしない。
+ *  - 強さの目安：今は全員がプレイヤーに楽に負ける程度。人間 vs NPC の勝ちやすさは ?battle の戦績とテストプレイで確かめ、NPC_STYLE・NPC_MIND の値だけで直す。NPC 同士の勝率は難しさの目安にしない。
  * @type {{ aggression: { min: number, max: number }, guarding: { min: number, max: number }, straightBias: { min: number, max: number }, smarts: number }}
  */
 export const NPC_STYLE = Object.freeze({
@@ -228,7 +228,7 @@ export const NPC_STYLE = Object.freeze({
   guarding: Object.freeze({ min: 0.1, max: 0.5 }),
   /** ジャブも届くときに、ストレートを選ぶ確率の幅。 */
   straightBias: Object.freeze({ min: 0.2, max: 0.5 }),
-  /** 頭のよさ（0〜1。全員同じ。本サブフェイズは低い値）。 */
+  /** 頭のよさ（0〜1。全員同じ。今は低い値）。 */
   smarts: 0.2,
 });
 
