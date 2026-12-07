@@ -1,17 +1,16 @@
 /**
- * 責務: NPC の一日の予定：時間帯と HP から行き先（なし・ダイナー・モーテル）を決め、うろつくか入口まで歩くかを1回分進め、着いたら食べる・寝る。
- * 時刻は clock.js、食べる・寝るは living.js、道のりは townPath.js、うろつきは npcWander.js に任せる。
+ * 責務: NPC の一日の予定：HP とこの時間帯に食べたかから行き先（なし・ダイナー・モーテル）を決め、うろつくか入口まで歩くかを1回分進め、着いたら食べる・寝る。
+ * この時間帯に食べたか・食べる・寝るは living.js、道のりは townPath.js、うろつきは npcWander.js に任せる。
  */
 import { LIVING, NPC } from '../tuning.js';
-import { PERIODS, periodOf } from './clock.js';
 import { PLACE_STATUS, PLACES, dinerStatus, startEating, startSleeping } from './living.js';
 import { createWander, stopWander, updateWander } from './npcWander.js';
 import { findPath, stepAlongPath } from './townPath.js';
 
 /*
- * 【行き先（場所）や時間帯を足すときの書き足す所】
+ * 【行き先（場所）を足すときの書き足す所】
  *  - js/rules/npcRoutine.js の routineGoal（行き先を決める）と stepRoutine の着いたあとの分岐（goal が diner なら startEating・motel なら startSleeping）
- *  - 場所を足す手順の全体は js/rules/living.js 先頭のコメント、時間帯は js/rules/clock.js 先頭のコメント
+ *  - 場所を足す手順の全体は js/rules/living.js 先頭のコメント
  *
  * 街の引数 town は Town のうち map・rng・candidates・clock・exchange だけを使う。
  */
@@ -34,19 +33,19 @@ export function equipRoutine(npc) {
 }
 
 /**
- * NPC の今の行き先を決める。
- * 夜でモーテルの入口があれば motel（夜はダイナーに行かず、寝ることを優先する）。
- * 昼・夕でダイナーが開いていて（まだ食べていない）、入口があり、HP が最大HP × LIVING.npcHungryHpRatio 未満なら diner。
- * それ以外（朝・HP が足りている・もう食べた）は null。
+ * NPC の今の行き先を決める（時間帯は見ない）。次の順で決める:
+ *  1. HP が最大HP × LIVING.npcSleepHpRatio 未満で、モーテルの入口があれば motel。
+ *  2. そうでなく、この時間帯にまだ食べていない（dinerStatus が open）で、ダイナーの入口があり、
+ *     HP が最大HP × LIVING.npcHungryHpRatio 未満なら diner。
+ *     1 で HP が足りないのにモーテルの入口が無いときも、ここに進む（HP は npcHungryHpRatio 未満でもあるので、入口があれば diner）。
+ *  3. それ以外（HP が足りている・もう食べた）は null。
  * @param {import('./town.js').Town} town 街（map・clock を使う）
  * @param {{ hp: number, stats: { maxHp: number }, lastAteStamp: (number|null) }} npc NPC
  * @returns {(string|null)} PLACES の値、行き先が無ければ null
  */
 export function routineGoal(town, npc) {
-  const period = periodOf(town.clock);
-  if (period === PERIODS.night) return town.map.entrances.motel ? PLACES.motel : null;
+  if (npc.hp < npc.stats.maxHp * LIVING.npcSleepHpRatio && town.map.entrances.motel) return PLACES.motel;
   if (
-    (period === PERIODS.noon || period === PERIODS.evening) &&
     dinerStatus(npc, town.clock) === PLACE_STATUS.open &&
     town.map.entrances.diner &&
     npc.hp < npc.stats.maxHp * LIVING.npcHungryHpRatio

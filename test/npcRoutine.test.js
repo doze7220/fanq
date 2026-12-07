@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLOCK, LIVING, NPC } from '../js/tuning.js';
-import { HOUR_MS, advanceClock, createClock, nextMorningMs } from '../js/rules/clock.js';
+import { HOUR_MS, advanceClock, createClock, hoursToMs } from '../js/rules/clock.js';
 import { createCoinExchange } from '../js/rules/coinExchange.js';
 import { createPerson } from '../js/rules/people.js';
 import { createRng } from '../js/rules/rng.js';
@@ -81,24 +81,29 @@ function closedMotelMap() {
   ]);
 }
 
-test('routineGoal: 朝は行き先なし、昼・夕は HP が足りなければ diner・足りれば null、もう食べていれば null、夜は HP によらず motel', () => {
-  const low = Math.floor(100 * LIVING.npcHungryHpRatio) - 1;
-  const npc = makeNpc({ x: 100, y: 100 }, low);
+test('routineGoal: HP が npcSleepHpRatio 未満なら時間帯を問わず motel、間なら diner（その時間帯にもう食べていれば null・次の時間帯にはまた diner）、満タンなら夜も null', () => {
+  const sleepy = Math.floor(100 * LIVING.npcSleepHpRatio) - 1;
+  const hungry = Math.floor(100 * (LIVING.npcSleepHpRatio + LIVING.npcHungryHpRatio) / 2);
+  const hours = [S.morning + 1, S.noon + 1, S.night + 1, (S.morning + 23) % 24];
+  const npc = makeNpc({ x: 100, y: 100 }, sleepy);
   const at = (hour) => townOf(TOWN_MAP, hour, npc);
-  assert.equal(routineGoal(at(S.morning + 1), npc), null);
-  assert.equal(routineGoal(at(S.noon + 1), npc), PLACES.diner);
-  assert.equal(routineGoal(at(S.evening + 1), npc), PLACES.diner);
-  assert.equal(routineGoal(at(S.night + 1), npc), PLACES.motel);
-  assert.equal(routineGoal(at((S.morning + 23) % 24), npc), PLACES.motel);
+  for (const h of hours) assert.equal(routineGoal(at(h), npc), PLACES.motel);
+  npc.hp = hungry;
+  for (const h of hours) assert.equal(routineGoal(at(h), npc), PLACES.diner);
   npc.hp = 100;
-  assert.equal(routineGoal(at(S.noon + 1), npc), null);
-  assert.equal(routineGoal(at(S.night + 1), npc), PLACES.motel);
-  // もう食べた（その時間帯の番号を覚えている）。
-  npc.hp = low;
+  for (const h of hours) assert.equal(routineGoal(at(h), npc), null);
+  // もう食べた（その時間帯の番号を覚えている）。次の時間帯にはまた diner。
+  npc.hp = hungry;
   const town = at(S.noon + 1);
   stepRoutineToAte(town, npc);
-  npc.hp = low;
+  npc.hp = hungry;
   assert.equal(routineGoal(town, npc), null);
+  town.clock.ms = hoursToMs(S.night + 1);
+  assert.equal(routineGoal(town, npc), PLACES.diner);
+  // HP が足りなくてもモーテルの入口が無い地図では diner。
+  const noMotel = { ...TOWN_MAP, entrances: { ...TOWN_MAP.entrances, motel: null } };
+  const other = makeNpc({ x: 100, y: 100 }, sleepy);
+  assert.equal(routineGoal(townOf(noMotel, S.noon + 1, other), other), PLACES.diner);
 });
 
 /**
@@ -115,25 +120,27 @@ function stepRoutineToAte(town, npc) {
   npc.away = null;
 }
 
-test('stepRoutine: 夜は毎回立てる所を歩き、errandMaxMs より前にモーテルの入口で寝て、翌朝の始まりに戻る予定になる', () => {
+test('stepRoutine: HP が npcSleepHpRatio 未満の NPC は朝でも毎回立てる所を歩き、errandMaxMs より前にモーテルの入口で寝て、寝始め + sleepHours 時間に戻る予定になる', () => {
   const candidates = standCandidates(TOWN_MAP);
+  const sleepy = Math.floor(100 * LIVING.npcSleepHpRatio) - 1;
   for (const i of [0, Math.floor(candidates.length / 3), Math.floor(candidates.length / 2), candidates.length - 1]) {
-    const npc = makeNpc(candidates[i]);
-    const town = townOf(TOWN_MAP, S.night, npc);
+    const npc = makeNpc(candidates[i], sleepy);
+    const town = townOf(TOWN_MAP, S.morning + 1, npc);
     const elapsed = runUntilAway(town, npc);
     assert.ok(elapsed < LIVING.errandMaxMs, `着くのが errandMaxMs より前（候補${i}）`);
     assert.equal(npc.away.reason, AWAY_REASONS.sleep);
     assert.equal(npc.away.place, PLACES.motel);
-    assert.equal(npc.away.returnAt, nextMorningMs(town.clock));
+    assert.equal(npc.away.returnAt, town.clock.ms + hoursToMs(LIVING.sleepHours));
     assert.equal(npc.errand, null);
     assert.ok(Math.hypot(npc.x - TOWN_MAP.entrances.motel.x, npc.y - TOWN_MAP.entrances.motel.y) <= LIVING.entranceDots);
   }
 });
 
-test('stepRoutine: 昼に HP が減った NPC はダイナーの入口に向かい、食べると戻る時刻は着いた時刻 + eatHours 時間', () => {
+test('stepRoutine: HP が間の値の NPC は朝もダイナーの入口に向かい、食べると戻る時刻は着いた時刻 + eatHours 時間', () => {
   const candidates = standCandidates(TOWN_MAP);
-  const npc = makeNpc(candidates[Math.floor(candidates.length / 2)], 1);
-  const town = townOf(TOWN_MAP, S.noon + 1, npc);
+  const hungry = Math.floor(100 * (LIVING.npcSleepHpRatio + LIVING.npcHungryHpRatio) / 2);
+  const npc = makeNpc(candidates[Math.floor(candidates.length / 2)], hungry);
+  const town = townOf(TOWN_MAP, S.morning + 1, npc);
   runUntilAway(town, npc);
   assert.equal(npc.away.reason, AWAY_REASONS.eat);
   assert.equal(npc.away.place, PLACES.diner);
@@ -147,10 +154,23 @@ test('stepRoutine: 昼に HP が減った NPC はダイナーの入口に向か�
   assert.notEqual(npc.wander, before);
 });
 
+test('stepRoutine: HP が満タンの NPC は夜の始まりから終わりまで時刻と進めても、いなくならず用事も持たない', () => {
+  const candidates = standCandidates(TOWN_MAP);
+  const npc = makeNpc(candidates[Math.floor(candidates.length / 2)]);
+  const town = townOf(TOWN_MAP, S.night, npc);
+  const nightMs = hoursToMs(24 + S.morning - S.night);
+  for (let elapsed = 0; elapsed < nightMs; elapsed += DT) {
+    advanceClock(town.clock, DT);
+    stepRoutine(town, npc, DT);
+    assert.equal(isAway(npc), false);
+    assert.equal(npc.errand, null);
+  }
+});
+
 test('stepRoutine: 入口が壁で閉じたモーテルには着けず、errandMaxMs を過ぎたところでその場でいなくなる', () => {
   const map = closedMotelMap();
   assert.ok(map.entrances.motel);
-  const npc = makeNpc({ x: map.playerStart.x, y: map.playerStart.y });
+  const npc = makeNpc({ x: map.playerStart.x, y: map.playerStart.y }, 1);
   const town = townOf(map, S.night + 1, npc);
   let elapsed = 0;
   while (!isAway(npc) && elapsed <= LIVING.errandMaxMs * 2) {
@@ -169,7 +189,7 @@ test('stepRoutine: 入口が壁で閉じたモーテルには着けず、errandM
 
 test('holdRoutine: 止まって道のりを null にし（歩いた時間は増えない）、次の stepRoutine で求め直して入口に向かう', () => {
   const candidates = standCandidates(TOWN_MAP);
-  const npc = makeNpc(candidates[0]);
+  const npc = makeNpc(candidates[0], 1);
   const town = townOf(TOWN_MAP, S.night + 1, npc);
   for (let i = 0; i < 10; i += 1) stepRoutine(town, npc, DT);
   assert.ok(npc.errand.path);
