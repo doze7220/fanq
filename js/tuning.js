@@ -625,6 +625,54 @@ export const DAY_TINT = Object.freeze({
 });
 
 /**
+ * 横画面（戦闘とズーム）の空の数値。初期値で、遊びながら変える。単位：時間（ゲーム内）・論理座標のピクセル・個。
+ * colors の鍵は js/rules/clock.js の PERIODS の値と同じ。色の初期値は DAY_TINT を重ねた後の見た目で朝・昼・夜が見分けられるように選ぶ。
+ * 値の関係：2 × blendHours は最も短い時間帯の長さより短くする（今 2 < 8。隣の境目の移りと重ならない。skyBlend の「いちばん近い区切りだけを見る」作りがこれに頼る）。
+ * bandCount は 1 以上の整数。arcHalfWidth は SCREEN.width / 2 以下。arcTopY は戦闘の表示（上端から約 72 ピクセル）より下。
+ * stars.fieldHeight は BATTLE_VIEW.footY × BATTLE_VIEW.scale 以下。
+ * devBattleHour は朝の始まり〜夜の始まりの中で、境目の前後 blendHours に入らない時刻にする。
+ * @type {{ colors: { morning: { top: string, bottom: string }, noon: { top: string, bottom: string }, night: { top: string, bottom: string } }, blendHours: number, bandCount: number, arcHalfWidth: number, arcTopY: number, arcMinRise: number, arcBelowHorizon: number, starColor: string, stars: { count: number, stepX: number, stepY: number, fieldHeight: number }, devBattleHour: number }}
+ */
+export const SKY = Object.freeze({
+  /** 時間帯ごとの空の色（画面の上の色 top と地平の色 bottom）。 */
+  colors: Object.freeze({
+    /** 朝。明るい水色に淡い橙。 */
+    morning: Object.freeze({ top: '#6fb8ec', bottom: '#ffc890' }),
+    /** 昼。青い空。 */
+    noon: Object.freeze({ top: '#2a78d6', bottom: '#9ad0f2' }),
+    /** 夜。黒に近い色から紺。 */
+    night: Object.freeze({ top: '#03060f', bottom: '#142050' }),
+  }),
+  /** 時間帯の境目の前後それぞれ、空の色が移るゲーム内の時間（時間）。 */
+  blendHours: 1,
+  /** 地平までの色の移りを描く帯の数（個）。1 なら上の色だけ。 */
+  bandCount: 6,
+  /** 太陽・月の弧の横の半分の幅（論理座標のピクセル）。 */
+  arcHalfWidth: 400,
+  /** 弧の頂上の太陽・月の中心の y の上限（論理座標のピクセル）。 */
+  arcTopY: 120,
+  /** 地平から弧の頂上までの最小の高さ（論理座標のピクセル）。 */
+  arcMinRise: 48,
+  /** 弧の端を地平より下にずらす量（論理座標のピクセル）。 */
+  arcBelowHorizon: 12,
+  /** 星の色。 */
+  starColor: '#fff6d8',
+  /** 星の数と並びを決める値。 */
+  stars: Object.freeze({
+    /** 星の数（個）。 */
+    count: 40,
+    /** x の並びを決める歩幅（小数部分が y の歩幅と重ならない無理数に近い値）。 */
+    stepX: 0.7548776662,
+    /** y の並びを決める歩幅。 */
+    stepY: 0.5698402910,
+    /** 星を置く範囲の高さ（論理座標のピクセル）。 */
+    fieldHeight: 448,
+  }),
+  /** 開発用の起動方法 ?battle の空の時刻（0〜23）。 */
+  devBattleHour: 17,
+});
+
+/**
  * プレイヤーがいない間（倒れたあとなど）の暗転の数値。
  * @type {{ holdMs: number, textSize: number }}
  */
