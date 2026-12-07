@@ -1,7 +1,7 @@
 /** 責務: 戦闘の舞台（js/rules/battleStage.js）の値・向き・体と体の間・歩きの止め方を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { standardStage, facingAt, bodyGap, moveFighters } from '../js/rules/battleStage.js';
+import { standardStage, facingAt, bodyGap, moveFighters, STAGE_VIEW_DOTS, footRange, edgesForFeet, standApart } from '../js/rules/battleStage.js';
 import { BATTLE, BATTLE_VIEW, SCREEN } from '../js/tuning.js';
 
 /** 体の幅の半分（ドット）。 */
@@ -41,10 +41,10 @@ test('facingAt: 左に立つ人は右向き、右に立つ人は左向き。同�
   const stage = standardStage();
   assert.equal(facingAt(stage, 0), 1);
   assert.equal(facingAt(stage, 1), -1);
-  const mirror = { left: 0, right: 100, startXs: [70, 30] };
+  const mirror = { left: 0, right: 100, startXs: [70, 30], townOrigin: null };
   assert.equal(facingAt(mirror, 0), -1);
   assert.equal(facingAt(mirror, 1), 1);
-  assert.throws(() => facingAt({ left: 0, right: 100, startXs: [50, 50] }, 0), Error);
+  assert.throws(() => facingAt({ left: 0, right: 100, startXs: [50, 50], townOrigin: null }, 0), Error);
 });
 
 test('bodyGap: 足元の間から体2つ分を引いた値。向きによらない', () => {
@@ -157,4 +157,49 @@ test('moveFighters: 戻り値は x に実際に起きた変化と同じ', () => 
   const moved = moveFighters(fighters, [-1000, 1000], stage);
   near(fighters[0].x - before[0], moved[0]);
   near(fighters[1].x - before[1], moved[1]);
+});
+
+test('standardStage: townOrigin は null、STAGE_VIEW_DOTS は戦闘の画面の横のドット数', () => {
+  assert.equal(standardStage().townOrigin, null);
+  assert.equal(STAGE_VIEW_DOTS, SCREEN.width / BATTLE_VIEW.scale);
+  assert.equal(standardStage().right, STAGE_VIEW_DOTS);
+});
+
+test('footRange・edgesForFeet: 互いに逆で、渡した座標のまま返す', () => {
+  const range = footRange({ left: 100, right: 300 });
+  assert.deepEqual(range, { min: 100 + HW, max: 300 - HW });
+  assert.deepEqual(edgesForFeet(range.min, range.max), { left: 100, right: 300 });
+  assert.deepEqual(footRange(edgesForFeet(40, 90)), { min: 40, max: 90 });
+});
+
+test('standApart: 差がくっつく距離以上で範囲の中なら動かない', () => {
+  const range = { min: 0, max: 200 };
+  assert.deepEqual(standApart(50, 50 + 2 * HW, range), [50, 50 + 2 * HW]);
+  assert.deepEqual(standApart(20, 150, range), [20, 150]);
+});
+
+test('standApart: 近いと真ん中を中心に bodyGap が 0 まで離れる（同じ x を含む）', () => {
+  const range = { min: 0, max: 200 };
+  const [a, b] = standApart(100, 103, range);
+  near(bodyGap({ x: a }, { x: b }), 0);
+  near((a + b) / 2, 101.5);
+  const [c, d] = standApart(100, 100, range);
+  near(bodyGap({ x: c }, { x: d }), 0);
+  near((c + d) / 2, 100);
+});
+
+test('standApart: 範囲の端を越えるなら越えない側へ寄る', () => {
+  const range = { min: 10, max: 200 };
+  const [a, b] = standApart(11, 12, range);
+  assert.equal(a, range.min);
+  near(bodyGap({ x: a }, { x: b }), 0);
+  const [c, d] = standApart(198, 199, range);
+  assert.equal(d, range.max);
+  near(bodyGap({ x: c }, { x: d }), 0);
+  assert.ok(c >= range.min);
+});
+
+test('standApart: 範囲がくっつく距離より狭いと Error', () => {
+  assert.throws(() => standApart(10, 12, { min: 0, max: 2 * HW - 1 }), Error);
+  assert.doesNotThrow(() => standApart(0, 2 * HW, { min: 0, max: 2 * HW }));
 });

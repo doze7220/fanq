@@ -1,6 +1,6 @@
 /**
- * 責務: 戦闘の舞台（左右の端と二人の始まりの立ち位置）の決め方と、二人の位置の計算（体と体の間・歩きを舞台の端と体のぶつかりで止めること）。
- * 舞台の幅・体のぶつかり・舞台の端での止め方はここだけで求める（シーン・描画・NPC の戦い方・当たる瞬間の解決で数え直さない）。
+ * 責務: 戦闘の舞台の形（左右の端・始まりの立ち位置・街の位置）と決まった舞台、始まりの位置からの向き、二人の位置の計算（体と体の間・体を端の内に収める範囲・端での止め方）。
+ * 体のぶつかり・足元の範囲・舞台の端での止め方はここだけで求める（地図から舞台を作る所でも数え直さない）。地図から舞台を作るのは js/rules/townStage.js。
  */
 import { BATTLE, BATTLE_VIEW, SCREEN } from '../tuning.js';
 
@@ -10,17 +10,25 @@ import { BATTLE, BATTLE_VIEW, SCREEN } from '../tuning.js';
  * @property {number} left 体が出られない左の端（ドット）
  * @property {number} right 体が出られない右の端（ドット）
  * @property {[number, number]} startXs fighters[i] の始まりの足元の x（ドット）
+ * @property {{ x: number, y: number } | null} townOrigin 戦闘の画面の x = 0・足元の線に当たる街のドット（x は映す範囲の左端、y はそろえた縦の位置。どちらも整数）。街から入る戦闘の舞台だけが持ち、決まった舞台（standardStage）は null
  */
 
 /**
- * 今回の舞台を毎回新しいオブジェクトで返す。舞台の幅を決めるのはここだけ（あとで地図から決まる値に替えるときは、ここを替えるか、createBattle に別の舞台を渡す）。
- * @returns {BattleStage} 左端 0・右端は戦闘の画面の右端・始まりの立ち位置は BATTLE_VIEW.playerX・npcX の舞台
+ * 街から入る戦闘の映す範囲の幅（ドット）＝戦闘の画面の横のドット数（SCREEN.width ÷ BATTLE_VIEW.scale）。
+ * @type {number}
+ */
+export const STAGE_VIEW_DOTS = SCREEN.width / BATTLE_VIEW.scale;
+
+/**
+ * 開発用の起動方法（`?battle`）の決まった舞台を毎回新しいオブジェクトで返す。街から入る戦闘の舞台は js/rules/townStage.js の stageFromTown が地図から作る。
+ * @returns {BattleStage} 左端 0・右端は STAGE_VIEW_DOTS・始まりの立ち位置は BATTLE_VIEW.playerX・npcX・townOrigin は null の舞台
  */
 export function standardStage() {
   return {
     left: 0,
-    right: SCREEN.width / BATTLE_VIEW.scale,
+    right: STAGE_VIEW_DOTS,
     startXs: [BATTLE_VIEW.playerX, BATTLE_VIEW.npcX],
+    townOrigin: null,
   };
 }
 
@@ -51,6 +59,61 @@ export function bodyGap(a, b) {
 }
 
 /**
+ * 舞台の端から、足元の x が取れる範囲（体が端より外へ出ない範囲）を求める。範囲の式はここだけ（moveFighters もこれを呼ぶ）。
+ * 座標は戦闘の画面のドットでも街のドットでもよく、渡した座標で返す。
+ * 街の地図から舞台を作る所（js/rules/townStage.js）も、体と体の間・足元の範囲は footRange・edgesForFeet・standApart と bodyGap を呼び、数え直さない。
+ * @param {{ left: number, right: number }} edges 舞台の左右の端
+ * @returns {{ min: number, max: number }} 足元の x の範囲（left + 体の半分 〜 right − 体の半分）
+ */
+export function footRange(edges) {
+  const hw = BATTLE.bodyHalfWidth;
+  return { min: edges.left + hw, max: edges.right - hw };
+}
+
+/**
+ * footRange の逆。足元の x が取れる範囲がちょうど [minX, maxX] になる舞台の端を求める。座標は渡したものと同じ座標で返す。
+ * @param {number} minX 足元の x の下限
+ * @param {number} maxX 足元の x の上限
+ * @returns {{ left: number, right: number }} 舞台の左右の端（minX − 体の半分、maxX + 体の半分）
+ */
+export function edgesForFeet(minX, maxX) {
+  const hw = BATTLE.bodyHalfWidth;
+  return { left: minX - hw, right: maxX + hw };
+}
+
+/**
+ * 二人の始まりの足元の x を決める。座標は渡した座標のまま（戦闘の画面でも街のドットでもよい）。
+ * 手順：1 bodyGap が負なら、真ん中を中心に体がちょうどくっつく所（bodyGap が 0）まで左右に離す。
+ * 2 範囲に収める：xl が min より小さければ xl = min にして xr を重ならない所以上にし、xr が max より大きければ xr = max にして xl を重ならない所以下にする。
+ * 横の差がくっつく距離以上で範囲の中なら、x は動かない。
+ * @param {number} xl 左の人の足元の x
+ * @param {number} xr 右の人の足元の x（xl <= xr）
+ * @param {{ min: number, max: number }} range 足元の x が取れる範囲（footRange の戻り値）
+ * @returns {[number, number]} 二人の始まりの足元の x [左, 右]
+ * @throws {Error} 範囲の幅が体のくっつく距離（2 × bodyHalfWidth）より狭いとき
+ */
+export function standApart(xl, xr, range) {
+  const touch = 2 * BATTLE.bodyHalfWidth;
+  if (range.max - range.min < touch) {
+    throw new Error('足元の範囲が体のくっつく距離より狭いです');
+  }
+  if (bodyGap({ x: xl }, { x: xr }) < 0) {
+    const center = (xl + xr) / 2;
+    xl = center - touch / 2;
+    xr = center + touch / 2;
+  }
+  if (xl < range.min) {
+    xl = range.min;
+    xr = Math.max(xr, xl + touch);
+  }
+  if (xr > range.max) {
+    xr = range.max;
+    xl = Math.min(xl, xr - touch);
+  }
+  return [xl, xr];
+}
+
+/**
  * 二人の歩きたい量を、舞台の端と体のぶつかりで止めて x に書き、実際に動いた量を返す。fighter.x を書くのはここだけ。
  * 二人の歩きを同時に解くので、添字の順によらず結果は同じ（左右を入れ替えた配置でも鏡の結果）。相手を押して動かすことはない。
  * 手順：1 体が端より外へ出ないよう止める。2 重なったら、前へ動いた量の比で戻す。3 x を書き、動いた量を返す。
@@ -62,7 +125,8 @@ export function bodyGap(a, b) {
 export function moveFighters(fighters, steps, stage) {
   const hw = BATTLE.bodyHalfWidth;
   const xs = [fighters[0].x, fighters[1].x];
-  const target = [0, 1].map((i) => Math.min(Math.max(xs[i] + steps[i], stage.left + hw), stage.right - hw));
+  const range = footRange(stage);
+  const target = [0, 1].map((i) => Math.min(Math.max(xs[i] + steps[i], range.min), range.max));
 
   // いまの x の大小で左に立つ人 L と右に立つ人 R を決める（添字で決め打ちしない）。
   const l = xs[0] <= xs[1] ? 0 : 1;
