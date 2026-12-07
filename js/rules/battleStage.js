@@ -1,5 +1,5 @@
 /**
- * 責務: 戦闘の舞台の形（左右の端・始まりの立ち位置・街の位置）と決まった舞台、始まりの位置からの向き、二人の位置の計算（体と体の間・体を端の内に収める範囲・端での止め方）。
+ * 責務: 戦闘の舞台の形（左右の端・始まりの立ち位置・街の位置）と決まった舞台、始まりの位置からの向き、二人の位置の計算（体と体の間・体を端の内に収める範囲・後ろの端までの残り・端での止め方）。
  * 体のぶつかり・足元の範囲・舞台の端での止め方はここだけで求める（地図から舞台を作る所でも数え直さない）。地図から舞台を作るのは js/rules/townStage.js。
  */
 import { BATTLE, BATTLE_VIEW, SCREEN } from '../tuning.js';
@@ -68,6 +68,18 @@ export function bodyGap(a, b) {
 export function footRange(edges) {
   const hw = BATTLE.bodyHalfWidth;
   return { min: edges.left + hw, max: edges.right - hw };
+}
+
+/**
+ * 体が後ろ（向きの逆）へ下がれる残り（足元から、足元の範囲の端まで）を求める。
+ * 舞台の端までの距離はここだけで求める。NPC の戦い方（js/rules/npcFighting.js）はこれを呼び、数え直さない。
+ * @param {BattleStage} stage 舞台
+ * @param {{ x: number, facing: number }} body 体（戦う人でも、NPC が受け取った相手の見た目の位置でもよい）
+ * @returns {number} facing が正（右向き）なら x − min、そうでなければ max − x（ドット。範囲の外にいれば負になりうる。そのまま返す）
+ */
+export function roomBehind(stage, body) {
+  const range = footRange(stage);
+  return body.facing > 0 ? body.x - range.min : range.max - body.x;
 }
 
 /**

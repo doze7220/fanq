@@ -1,7 +1,7 @@
 /** 責務: 戦闘の舞台（js/rules/battleStage.js）の値・向き・体と体の間・歩きの止め方・足元の範囲（footRange・edgesForFeet・standApart）を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { standardStage, facingAt, bodyGap, moveFighters, STAGE_VIEW_DOTS, footRange, edgesForFeet, standApart } from '../js/rules/battleStage.js';
+import { standardStage, facingAt, bodyGap, moveFighters, STAGE_VIEW_DOTS, footRange, edgesForFeet, standApart, roomBehind } from '../js/rules/battleStage.js';
 import { BATTLE, BATTLE_VIEW, SCREEN } from '../js/tuning.js';
 
 /** 体の幅の半分（ドット）。 */
@@ -202,4 +202,17 @@ test('standApart: 範囲の端を越えるなら越えない側へ寄る', () =>
 test('standApart: 範囲がくっつく距離より狭いと Error', () => {
   assert.throws(() => standApart(10, 12, { min: 0, max: 2 * HW - 1 }), Error);
   assert.doesNotThrow(() => standApart(0, 2 * HW, { min: 0, max: 2 * HW }));
+});
+
+test('roomBehind: 右向きは左の端まで、左向きは右の端までの残り。端で 0、範囲の外は負', () => {
+  const stage = { left: 10, right: 110, startXs: [40, 80], townOrigin: null };
+  const range = footRange(stage);
+  assert.equal(roomBehind(stage, { x: 50, facing: 1 }), 50 - range.min);
+  assert.equal(roomBehind(stage, { x: 50, facing: -1 }), range.max - 50);
+  assert.equal(roomBehind(stage, { x: range.min, facing: 1 }), 0);
+  assert.equal(roomBehind(stage, { x: range.max, facing: -1 }), 0);
+  assert.equal(roomBehind(stage, { x: range.max, facing: 1 }), range.max - range.min);
+  assert.equal(roomBehind(stage, { x: range.min, facing: -1 }), range.max - range.min);
+  assert.ok(roomBehind(stage, { x: range.min - 1, facing: 1 }) < 0);
+  assert.ok(roomBehind(stage, { x: range.max + 1, facing: -1 }) < 0);
 });
