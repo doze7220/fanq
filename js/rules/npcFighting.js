@@ -1,11 +1,13 @@
 /**
- * 責務: NPC の戦い方（癖と頭のよさの乱数からの作成と働きの数値への換算、頭の状態の作成）と、自分と相手の状態から「そのティックの入力」（前後の歩き・パンチ）を決める。
- * ダメージ・当たるか・位置の計算はここでしない。乱数は brain.rng（作るときは渡された rng）だけから引く。
+ * 責務: NPC の戦い方：癖と頭のよさの乱数からの作成と働きの数値への換算、頭の状態の作成、自分の状態と相手の見た目（npcSight.js）と舞台から「そのティックの入力」（前後の歩き・パンチ）を決めること。
+ * 相手の状態は npcSight.js の watchOpponent に渡すだけで、ここで読まない。届くかは inReach（reachBand）、後ろの端までの残りは battleStage.js の roomBehind で求める。乱数は brain.rng だけから引く。
  */
 import { NPC_STYLE, NPC_MIND } from '../tuning.js';
 import { PUNCH_KINDS } from './fighter.js';
-import { inReach } from './battleHit.js';
-import { createNpcSight } from './npcSight.js';
+import { roomBehind } from './battleStage.js';
+import {
+  SEEN_LOOKS, REACH_BANDS, createNpcSight, watchOpponent, perceiveOpponent, reachBand, readStrength,
+} from './npcSight.js';
 
 /**
  * NPC の癖と頭のよさ（人ごとに少し違う。NPC を作るときに1回だけ決まり、以後変わらない）。
@@ -136,42 +138,227 @@ export function createNpcBrain(style, rng) {
 }
 
 /**
- * （タスク6で作り替える。今は旧い決め方のままで、新しい頭の状態では動かない。）
+ * パンチを選ぶ（このファイルの中だけ）。帯が jab なら、乱数を1回引き style.straightBias 未満ならストレート、そうでなければジャブ。
+ * 帯が straight ならストレート（乱数を引かない）。out なら null。
+ * @param {NpcBrain} brain 頭の状態
+ * @param {string} band 届く帯（REACH_BANDS の値）
+ * @returns {string|null} PUNCH_KINDS の値か null
+ */
+function choosePunch(brain, band) {
+  if (band === REACH_BANDS.jab) return brain.rng.next() < brain.style.straightBias ? PUNCH_KINDS.straight : PUNCH_KINDS.jab;
+  if (band === REACH_BANDS.straight) return PUNCH_KINDS.straight;
+  return null;
+}
+
+/**
+ * 歩きの企てを立てる（このファイルの中だけ）。
+ * @param {NpcBrain} brain 頭の状態（書き換える）
+ * @param {-1|0|1} move 歩き
+ * @param {number} holdMs 続ける長さ（ミリ秒）
+ * @param {boolean} stepIn 踏み込んでジャブを出す企てか
+ * @returns {void}
+ */
+function planWalk(brain, move, holdMs, stepIn) {
+  brain.planMove = move;
+  brain.planUntilMs = brain.clockMs + holdMs;
+  brain.planStepIn = stepIn;
+}
+
+/**
+ * 後で実行する企てを立てる（このファイルの中だけ。まだ実行していない企ては置き換える）。乱数を引かない。
+ * @param {NpcBrain} brain 頭の状態（書き換える）
+ * @param {string|null} punch 後で出すパンチ（null なら出さない）
+ * @param {-1|0|1|null} move 後で実行する歩き（null なら歩きは変えない）
+ * @param {number} holdMs 歩きの長さ（ミリ秒）
+ * @param {number} delayMs 実行までの遅れ（ミリ秒）
+ * @returns {void}
+ */
+function setIntent(brain, punch, move, holdMs, delayMs) {
+  brain.intentAtMs = brain.clockMs + delayMs;
+  brain.intentPunch = punch;
+  brain.intentMove = move;
+  brain.intentHoldMs = holdMs;
+}
+
+/**
+ * ためらいの遅れを決める（このファイルの中だけ）。乱数を1回引く。
+ * @param {NpcBrain} brain 頭の状態
+ * @returns {number} ためらえば NPC_MIND.hesitateMs、そうでなければ 0
+ */
+function hesitateDelay(brain) {
+  return brain.rng.next() < brain.mind.hesitateChance ? NPC_MIND.hesitateMs : 0;
+}
+
+/**
+ * 見た目が移ったことへの反応を決める（このファイルの中だけ。見た目は反応の遅れのぶん前のもの）。
+ * 振りかぶり（帯が out でない）を見たら、乱数 < guarding × guardChance で守りの企て（move −1。壁を背負っていれば guardHoldMs、そうでなければ retreatMs）をためらい付きで立てる。
+ * 戻り・のけぞり・よろけ（帯が out でない）を見たら、乱数 < aggression × punishChance で手の企て（choosePunch）をためらい付きで立てる。
+ * @param {NpcBrain} brain 頭の状態（書き換える）
+ * @param {string} band 届く帯
+ * @param {boolean} selfAtWall 自分が壁に近いか
+ * @returns {void}
+ */
+function reactToLook(brain, band, selfAtWall) {
+  if (band === REACH_BANDS.out) return;
+  const look = brain.sight.look;
+  const style = brain.style;
+  if (look === SEEN_LOOKS.windup) {
+    if (brain.rng.next() < style.guarding * NPC_MIND.guardChance) {
+      setIntent(brain, null, -1, selfAtWall ? NPC_MIND.guardHoldMs : NPC_MIND.retreatMs, hesitateDelay(brain));
+    }
+  } else if (look === SEEN_LOOKS.recovery || look === SEEN_LOOKS.flinch || look === SEEN_LOOKS.stagger) {
+    if (brain.rng.next() < style.aggression * NPC_MIND.punishChance) {
+      const punch = choosePunch(brain, band);
+      setIntent(brain, punch, null, 0, hesitateDelay(brain));
+    }
+  }
+}
+
+/**
+ * 読みで返す（このファイルの中だけ）。パンチの読み（sight.punchRead）の強さを帯で求め（強さが 0 で、読みの帯がいまの帯の隣なら、乱数 < readSlipChance で隣の帯の強さで読む）、
+ * 乱数 < readChance × 強さ なら返す。ストレートを読んで帯が jab ならジャブの企て（すぐ）、帯が straight なら踏み込んでジャブの企て（stepInMs・planStepIn）。
+ * ジャブを読んで帯が jab か straight なら守りの企て（乱数 < guarding か壁を背負っていれば guardHoldMs、そうでなければ retreatMs）。帯が out なら返さない。
+ * @param {NpcBrain} brain 頭の状態（書き換える）
+ * @param {string} band 届く帯
+ * @param {boolean} selfAtWall 自分が壁に近いか
+ * @returns {boolean} 何かを立てたか
+ */
+function answerRead(brain, band, selfAtWall) {
+  const read = brain.sight.punchRead;
+  if (read.kind === null || band === REACH_BANDS.out) return false;
+  let s = readStrength(read, read.kind, band);
+  if (s === 0 && read.band !== null && read.band !== REACH_BANDS.out && read.band !== band) {
+    const slipped = readStrength(read, read.kind, read.band);
+    if (slipped > 0 && brain.rng.next() < brain.mind.readSlipChance) s = slipped;
+  }
+  if (s <= 0 || !(brain.rng.next() < brain.mind.readChance * s)) return false;
+  if (read.kind === PUNCH_KINDS.straight) {
+    if (band === REACH_BANDS.jab) {
+      setIntent(brain, PUNCH_KINDS.jab, null, 0, 0);
+    } else {
+      planWalk(brain, 1, NPC_MIND.stepInMs, true);
+    }
+  } else {
+    const hold = selfAtWall || brain.rng.next() < brain.style.guarding ? NPC_MIND.guardHoldMs : NPC_MIND.retreatMs;
+    setIntent(brain, null, -1, hold, 0);
+  }
+  return true;
+}
+
+/**
+ * 帯ごとに考える（このファイルの中だけ。考える刻みに1回。乱数 r を1回引き、確率は上から順に足した閾値で比べる）。
+ * out：相手が前へ出続けると読んでいれば待つ。そうでなければ r < aggression + bonus で近づく（次に考えるまで）、それ以外は待つ。
+ * straight：pP ストレート（ためらえば待つ）、pS 踏み込む、pR 下がる、それ以外は待つ（ジャブは出さない）。壁を背負っていれば pS に aggression × stepInChance を足し、下がる長さを guardHoldMs にする。
+ * jab：pP で choosePunch（ためらえば出さない）、pR 下がる、それ以外はその場。
+ * bonus は、相手が壁に近い・下がり続けると読んでいるときの aggression × pressBonus。
+ * @param {NpcBrain} brain 頭の状態（書き換える）
+ * @param {string} band 届く帯
+ * @param {boolean} selfAtWall 自分が壁に近いか
+ * @param {boolean} opponentAtWall 相手（受け取った見た目の位置）が壁に近いか
+ * @returns {void}
+ */
+function thinkByBand(brain, band, selfAtWall, opponentAtWall) {
+  const style = brain.style;
+  const sight = brain.sight;
+  const r = brain.rng.next();
+  const untilThink = Math.max(0, brain.untilThinkMs);
+  const bonus = opponentAtWall || readStrength(sight.moveRead, SEEN_LOOKS.back) > 0 ? style.aggression * NPC_MIND.pressBonus : 0;
+  const pP = style.aggression * NPC_MIND.punchChance;
+  const pR = style.guarding * NPC_MIND.retreatChance;
+  const retreatMs = selfAtWall ? NPC_MIND.guardHoldMs : NPC_MIND.retreatMs;
+  if (band === REACH_BANDS.out) {
+    const forward = readStrength(sight.moveRead, SEEN_LOOKS.forward);
+    if (forward > 0 && brain.rng.next() < brain.mind.readChance * forward) {
+      planWalk(brain, 0, untilThink, false);
+    } else if (r < style.aggression + bonus) {
+      planWalk(brain, 1, untilThink, false);
+    } else {
+      planWalk(brain, 0, untilThink, false);
+    }
+  } else if (band === REACH_BANDS.straight) {
+    const pS = style.aggression * NPC_MIND.stepInChance * (selfAtWall ? 2 : 1) + bonus;
+    if (r < pP) {
+      planWalk(brain, 0, untilThink, false);
+      if (hesitateDelay(brain) === 0) setIntent(brain, PUNCH_KINDS.straight, null, 0, 0);
+    } else if (r < pP + pS) {
+      planWalk(brain, 1, untilThink, false);
+    } else if (r < pP + pS + pR) {
+      planWalk(brain, -1, retreatMs, false);
+    } else {
+      planWalk(brain, 0, untilThink, false);
+    }
+  } else if (r < pP) {
+    planWalk(brain, 0, untilThink, false);
+    const punch = choosePunch(brain, band);
+    if (hesitateDelay(brain) === 0) setIntent(brain, punch, null, 0, 0);
+  } else if (r < pP + pR) {
+    planWalk(brain, -1, retreatMs, false);
+  } else {
+    planWalk(brain, 0, untilThink, false);
+  }
+}
+
+/**
  * NPC が「そのティックの入力」（前後の歩きとパンチ）を決める。プレイヤーの操作と同じ BattleInput の形を返す。
+ * プレイヤーとの戦闘（js/scenes/battleScene.js）と描画なしの戦闘（js/rules/battleAuto.js）が、同じ引数の形で同じこの関数を呼ぶ。
  * 順番は次のとおり（入れ替えない）：
- *  1. untilThinkMs -= dt、retreatLeftMs = max(0, retreatLeftMs − dt)。straightReaches・jabReaches を inReach で求める。
- *  2. punch = null。untilThinkMs が 0 以下なら考える：untilThinkMs += nextThinkMs。rng.next() < retreatChance なら retreatLeftMs = style.retreatMs。
- *     そうでなく straightReaches かつ rng.next() < punchChance なら、jabReaches かつ rng.next() >= straightChance ならジャブ、それ以外はストレート（ジャブが届かない距離ではストレートだけ）。
- *  3. move：retreatLeftMs > 0 なら -1（下がる）、そうでなく jabReaches が偽なら 1（近づく）、それ以外は 0。
- *  4. { move, punch } を返す。
- * プレイヤーのキーは見ず、戦う人の状態（inReach を通した位置）だけを読む。届くかは battleHit.js の inReach で求め、
- * bodyGap と PUNCH の届く距離を自分で比べて数え直さない。パンチを出せないときに出した分はルールが捨てる（NPC は判断しない）。
- * ダメージ・ヒットかガードかは計算しない。乱数は brain.rng だけから引く。
+ *  1. 時間と見る：clockMs += dt、untilThinkMs −= dt。watchOpponent → perceiveOpponent（毎刻み1回ずつこの順。相手の状態は watchOpponent に渡すだけで、ここでは読まない）。
+ *  2. 事実：band = reachBand(self, sight.body)（届くかは inReach で求め、数え直さない）、selfAtWall・opponentAtWall は roomBehind（battleStage.js）が wallNearDots 以下か。bandEntered・lastBand。
+ *  3. 反応（sight.changed のときだけ）：reactToLook。新しい企ては、まだ実行していない企てを置き換える。
+ *  4. 読みと考える（実行待ちの企てが無いときだけ）：考える刻み（untilThinkMs ≤ 0。untilThinkMs += nextThinkMs）か帯に入った刻みなら読み（answerRead）を試し、何も立てず考える刻みなら帯ごとに考える（thinkByBand）。
+ *  5. 企ての実行：時刻が来た企て（パンチの候補・歩き）を実行して消す。踏み込む企てで帯が jab になった刻みにジャブを候補にして歩きの企てを終える。
+ *  6. 出す：パンチの候補を帯で絞る（ジャブは帯が jab のときだけ、ストレートは帯が out でないときだけ。合わなければ null）。move は企ての続く間だけ planMove、そうでなければ 0。
+ * 相手の戦う人の状態（HP・ステータス・holdingBack・動きの長さなど）は読まず、npcSight.js の見た目（少し前のもの）だけで決める。
+ * 下がる・ガードはどちらも move −1（ガードになるかは battleHit.js の決まり。NPC は判断しない）。パンチを出せないときに出した分はルールが捨てる（NPC は判断しない）。
+ * ダメージ・ヒットかガードかは計算しない。乱数は brain.rng だけから引く。時間は渡された dt の足し算だけで進める。
  * @param {NpcBrain} brain 戦い方の状態（書き換える）
  * @param {import('./fighter.js').Fighter} self 自分
- * @param {import('./fighter.js').Fighter} opponent 相手
+ * @param {import('./fighter.js').Fighter} opponent 相手（watchOpponent に渡すだけ）
+ * @param {import('./battleStage.js').BattleStage} stage 舞台（壁までの距離を roomBehind で求める）
  * @param {number} dt 経過時間（ミリ秒）
  * @returns {import('./fighter.js').BattleInput} そのティックの入力（毎回新しい値）
  */
-export function npcBattleInput(brain, self, opponent, dt) {
-  const style = brain.style;
+export function npcBattleInput(brain, self, opponent, stage, dt) {
+  const sight = brain.sight;
+  brain.clockMs += dt;
   brain.untilThinkMs -= dt;
-  brain.retreatLeftMs = Math.max(0, brain.retreatLeftMs - dt);
-  const straightReaches = inReach(self, opponent, PUNCH_KINDS.straight);
-  const jabReaches = inReach(self, opponent, PUNCH_KINDS.jab);
+  watchOpponent(sight, opponent, brain.clockMs);
+  perceiveOpponent(sight, self, brain.clockMs, brain.rng, brain.mind.misreadChance);
 
-  let punch = null;
-  if (brain.untilThinkMs <= 0) {
-    brain.untilThinkMs += nextThinkMs(brain);
-    if (brain.rng.next() < style.retreatChance) {
-      brain.retreatLeftMs = style.retreatMs;
-    } else if (straightReaches && brain.rng.next() < style.punchChance) {
-      punch = jabReaches && brain.rng.next() >= style.straightChance ? PUNCH_KINDS.jab : PUNCH_KINDS.straight;
+  const band = reachBand(self, sight.body);
+  const selfAtWall = roomBehind(stage, self) <= NPC_MIND.wallNearDots;
+  const opponentAtWall = roomBehind(stage, sight.body) <= NPC_MIND.wallNearDots;
+  const bandEntered = band !== brain.lastBand;
+  brain.lastBand = band;
+
+  if (sight.changed) reactToLook(brain, band, selfAtWall);
+
+  if (brain.intentAtMs === null) {
+    const think = brain.untilThinkMs <= 0;
+    if (think) brain.untilThinkMs += nextThinkMs(brain);
+    if (think || bandEntered) {
+      const answered = answerRead(brain, band, selfAtWall);
+      if (!answered && think) thinkByBand(brain, band, selfAtWall, opponentAtWall);
     }
   }
 
-  let move = 0;
-  if (brain.retreatLeftMs > 0) move = -1;
-  else if (!jabReaches) move = 1;
+  let candidate = null;
+  if (brain.intentAtMs !== null && brain.clockMs >= brain.intentAtMs) {
+    candidate = brain.intentPunch;
+    if (brain.intentMove !== null) planWalk(brain, brain.intentMove, brain.intentHoldMs, false);
+    brain.intentAtMs = null;
+    brain.intentPunch = null;
+    brain.intentMove = null;
+  }
+  if (brain.planStepIn && brain.clockMs >= brain.planUntilMs) brain.planStepIn = false;
+  if (brain.planStepIn && band === REACH_BANDS.jab && candidate === null) {
+    candidate = PUNCH_KINDS.jab;
+    planWalk(brain, 0, 0, false);
+  }
+
+  let punch = candidate;
+  if (punch === PUNCH_KINDS.jab && band !== REACH_BANDS.jab) punch = null;
+  if (punch === PUNCH_KINDS.straight && band === REACH_BANDS.out) punch = null;
+  const move = brain.clockMs < brain.planUntilMs ? brain.planMove : 0;
   return { move, punch };
 }
