@@ -52,7 +52,7 @@ export function createClock(startHour = CLOCK.startHour) {
 }
 
 /**
- * 時刻を進める。呼ぶのは town.js の stepTown の先頭だけ。
+ * 時刻を進める。呼ぶのは town.js の stepTown の先頭と advanceTownClockInFight（プレイヤーの戦闘の間）だけ。
  * @param {Clock} clock 時刻（書き換える）
  * @param {number} dt 経過時間（ミリ秒）
  * @returns {void}

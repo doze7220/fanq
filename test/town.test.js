@@ -10,7 +10,7 @@ import { canStand } from '../js/rules/walkable.js';
 import { stageToTown } from '../js/rules/townStage.js';
 import { footRange } from '../js/rules/battleStage.js';
 import { playerStats } from '../js/rules/fighterStats.js';
-import { OFFER_PHASES, askedBy, showCoin } from '../js/rules/coinExchange.js';
+import { OFFER_PHASES, askedBy, showCoin, startApproach } from '../js/rules/coinExchange.js';
 import { PERIODS, HOUR_MS, clockReading, periodOf, hoursToMs, nextMorningMs } from '../js/rules/clock.js';
 import { AWAY_REASONS, isAway, knockOut, msUntilReturn } from '../js/rules/living.js';
 import { rankOf, rankCount } from '../js/rules/ranking.js';
@@ -22,6 +22,7 @@ import {
   playerRefuseCoin,
   beginPlayerFight,
   endPlayerFight,
+  advanceTownClockInFight,
 } from '../js/rules/town.js';
 
 /**
@@ -114,11 +115,13 @@ function openMap() {
 }
 
 /**
- * 開けた地図に NPC を1人作り、プレイヤーの右の見せられる距離に置く（プレイヤーは右向き）。
+ * 開けた地図に NPC を作り、1人目をプレイヤーの右の見せられる距離に置く（プレイヤーは右向き）。
+ * @param {number} [seed] 街の種（省略時は 5）
+ * @param {number} [npcCount] NPC の数（省略時は 1）
  * @returns {object} 街の状態
  */
-function townWithNeighbor() {
-  const town = createTown({ seed: 5, npcCount: 1, map: openMap() });
+function townWithNeighbor(seed = 5, npcCount = 1) {
+  const town = createTown({ seed, npcCount, map: openMap() });
   const npc = town.people[1];
   npc.x = town.player.x + COIN.showRangeDots / 4;
   npc.y = town.player.y;
@@ -128,10 +131,12 @@ function townWithNeighbor() {
 
 /**
  * 見せて受けられ、戦闘の材料を取り出した街を作る。
+ * @param {number} [seed] 街の種（省略時は 5）
+ * @param {number} [npcCount] NPC の数（省略時は 1）
  * @returns {{ town: object, npc: object, fight: object }} 街・相手・戦闘の材料
  */
-function townInFight() {
-  const town = townWithNeighbor();
+function townInFight(seed = 5, npcCount = 1) {
+  const town = townWithNeighbor(seed, npcCount);
   const npc = town.people[1];
   playerPresentCoin(town);
   const ticks = Math.ceil(COIN.decideMs / DT) + 1;
@@ -283,6 +288,70 @@ test('endPlayerFight: 順位と勝ち数・負け数が動く（プレイヤー�
   endPlayerFight(draw.town, { winner: null, reason: 'time', fighters: endFighters(draw.fight, [5, 5]) });
   assert.deepEqual(draw.town.ranking.order, before);
   assert.deepEqual(draw.town.ranking.records[draw.town.player.id], { wins: 0, losses: 0 });
+});
+
+/**
+ * 戦闘の材料を取り出した街（NPC 4人）を作り、相手でない NPC の1人を knockOut、残りの2人に approach のオファーを作る。
+ * @param {number} seed 街の種
+ * @returns {{ town: object, away: object, fight: object }} 街・いない状態にした NPC・戦闘の材料
+ */
+function fightTownWithOthers(seed) {
+  const { town, npc, fight } = townInFight(seed, 4);
+  assert.ok(fight, '戦闘の材料が取り出せる');
+  const others = town.people.slice(1).filter((p) => p !== npc);
+  assert.equal(others.length, 3);
+  knockOut(town, others[0]);
+  startApproach(town.exchange, others[1], others[2], { autoAnswer: true });
+  town.exchange.cooldowns.push({ aId: others[1].id, bId: others[2].id, leftMs: 5000 });
+  return { town, away: others[0], fight };
+}
+
+/**
+ * 時刻以外の街の状態の写し（人ごとの位置・HP・コイン・away・wander・errand、オファー、見せない時間、ファイト、順位）。
+ * @param {object} town 街の状態
+ * @returns {object} 写し（比べる用）
+ */
+function frozenState(town) {
+  return structuredClone({
+    people: town.people.map((p) => ({
+      x: p.x, y: p.y, hp: p.hp, coins: p.coins, away: p.away, wander: p.wander, errand: p.errand,
+    })),
+    offers: town.exchange.offers.map((o) => ({ ...o, from: o.from.id, to: o.to.id })),
+    cooldowns: town.exchange.cooldowns,
+    streetFights: town.streetFights.length,
+    order: [...town.ranking.order],
+    records: town.ranking.records,
+  });
+}
+
+test('advanceTownClockInFight: 戦闘の間は時刻だけが dt の合計だけ進み、街のほかの状態も乱数も変わらない。戻る時刻を過ぎたいない人は街に戻った後の最初の stepTown で戻る', () => {
+  const a = fightTownWithOthers(5);
+  const b = fightTownWithOthers(5);
+  const before = frozenState(a.town);
+  const startMs = a.town.clock.ms;
+  const returnAt = a.away.away.returnAt;
+  let total = 0;
+  const dts = [DT, 1000, 7777, hoursToMs(LIVING.knockoutHours)];
+  for (const dt of dts) {
+    advanceTownClockInFight(a.town, dt);
+    total += dt;
+    assert.equal(a.town.clock.ms, startMs + total);
+  }
+  assert.ok(a.town.clock.ms > returnAt, '戻る時刻を過ぎるまで進めた');
+  assert.deepEqual(frozenState(a.town), before);
+  assert.equal(isAway(a.away), true, '戦闘の間はいないまま');
+  assert.equal(a.town.rng.next(), b.town.rng.next(), '乱数を引かない');
+  assert.equal(b.town.clock.ms, startMs, '呼んでいない街の時刻は進まない');
+
+  endPlayerFight(a.town, { winner: null, reason: 'time', fighters: endFighters(a.fight, [5, 5]) });
+  stepTown(a.town, NONE, DT);
+  assert.equal(isAway(a.away), false, '戻った後の最初の stepTown で戻る');
+});
+
+test('advanceTownClockInFight: 戦闘の外（playerStage が null）で呼ぶと Error', () => {
+  const town = townWithNeighbor();
+  assert.equal(town.playerStage, null);
+  assert.throws(() => advanceTownClockInFight(town, DT), /playerStage/);
 });
 
 test('街で NPC が見せてくる流れ: 同じ種なら毎ティックのオファーと位置が同じで、少なくとも1回オファーができ、断った NPC はしばらく見せてこない', () => {

@@ -1,5 +1,5 @@
 /**
- * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・結果の受け取り。
+ * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・戦闘の間の時刻の進行・結果の受け取り。
  * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js、
  * ランキングは ranking.js、NPC の名前は npcNames.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js、舞台と決着の後の街の位置は townStage.js に任せる。
  */
@@ -68,7 +68,7 @@ import { stageFromTown, placeAfterFight } from './townStage.js';
  * @property {TownPerson} player プレイヤー（people[0] と同じオブジェクト。id 0・look 0）
  * @property {{ x: number, y: number }[]} candidates NPC の行き先の候補（standCandidates の結果。作るときに1回だけ求める）
  * @property {import('./coinExchange.js').CoinExchange} exchange コインのやり取りの状態
- * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown だけ）
+ * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown と advanceTownClockInFight だけ）
  * @property {import('./ranking.js').Ranking} ranking ランキング（変えるのは ranking.js の recordFight だけ。呼ぶのは settleFight だけ）
  * @property {import('./streetFight.js').StreetFight[]} streetFights 進行中の画面の中の NPC 同士のファイト（進めるのは streetFight.js だけ）
  * @property {import('./battleStage.js').BattleStage|null} playerStage プレイヤーの戦闘の舞台（beginPlayerFight が作って入れ、endPlayerFight が書き戻しに使って null に戻す。戦闘が無い間は null）
@@ -135,7 +135,7 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
 
 /**
  * 街を1ティック進める。順番は変えない（1 → 9）。
- * 1 advanceClock（時刻を進めるのはここだけ）。
+ * 1 advanceClock（時刻を進めるのは、ここと advanceTownClockInFight だけ）。
  * 2 returnDuePeople で戻る時刻になった人を戻し、戻った NPC に resetRoutine。
  * 3 プレイヤーを歩かせる（いなければ歩かせない。やり取りの途中でも歩ける）。
  * 4 NPC ごとに：いない人は飛ばす／近づいている途中は forgetPath だけ（歩きは 5 の近づき）／やり取りの途中は holdRoutine／それ以外は stepRoutine。
@@ -270,6 +270,24 @@ export function beginPlayerFight(town) {
       stage,
     },
   };
+}
+
+/**
+ * プレイヤーの戦闘の間に、街の時刻だけを dt（戦闘の経過時間）と等倍で進める（60秒の戦闘で街の時刻が 60秒分進む）。
+ * 時刻を進めるのは stepTown とここだけ。呼ぶのは、戦闘のシーンが決着の前のティックごとに（街のシーンが渡す onTick を通して）だけ。
+ * ズームのつなぎ（入る・戻る）の間と、決着を見せる間は戦闘のシーンの update が呼ばれないので、ここも呼ばれない。
+ * 時刻だけを進める：人の位置・NPC の予定・いない人が戻ること（returnDuePeople）・コインのやり取り・NPC 同士のファイト・
+ * プレイヤーに見せてくる判断は進めず、乱数も引かない。戻る時刻を過ぎたいない人は、街に戻った後の最初の stepTown の returnDuePeople で戻る。
+ * 呼べるのは beginPlayerFight の後、endPlayerFight の前だけ（town.playerStage が null なら Error）。
+ * @param {Town} town 街の状態（clock だけ書き換える）
+ * @param {number} dt 経過時間（ミリ秒）
+ * @returns {void}
+ */
+export function advanceTownClockInFight(town, dt) {
+  if (town.playerStage === null) {
+    throw new Error('advanceTownClockInFight: プレイヤーの戦闘の間でない（playerStage が null）');
+  }
+  advanceClock(town.clock, dt);
 }
 
 /**

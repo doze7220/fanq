@@ -14,6 +14,7 @@ import {
   playerRefuseCoin,
   beginPlayerFight,
   endPlayerFight,
+  advanceTownClockInFight,
 } from '../rules/town.js';
 import { markOf, askedBy } from '../rules/coinExchange.js';
 import { rankOf, rankCount } from '../rules/ranking.js';
@@ -94,6 +95,7 @@ export class TownScene extends Scene {
    * 戻りのズームのカメラは、endPlayerFight が位置を書き戻した後のプレイヤーの位置から求める（cameraPosition）。
    * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
    * 進めた後に1位の表示の部品へ今の順位を渡す。
+   * 戦闘の間は、戦闘のシーンがティックごとに渡す経過時間で街の時刻だけを進める（住民は動かさない）。
    * 呼ぶ場所は update の中だけ（シーンの操作を含むため）。
    * @param {number} dt 経過時間（ミリ秒）
    * @returns {void}
@@ -123,6 +125,7 @@ export class TownScene extends Scene {
           ...fight.setup,
           drawBackdrop: link.drawBackdrop,
           drawOverlay: link.drawOverlay,
+          onTick: (dt) => advanceTownClockInFight(this.town, dt),
           onResult: (outcome) => {
             endPlayerFight(this.town, outcome);
             if (isAway(this.town.player)) fadeToTown(darkAwayScene(this.awayView()));
