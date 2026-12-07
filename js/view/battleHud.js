@@ -63,7 +63,7 @@ function drawBar(ctx, { x, y, height, ratio, fromRight, color, label }) {
 }
 
 /**
- * 戦う人1人の HP バーを描く。
+ * 戦う人1人の HP バーを描く（左に立つ人は左上、右に立つ人は右上。どちらかは呼ぶ側が向きで決める）。
  * @param {CanvasRenderingContext2D} ctx 描く先
  * @param {import('../rules/fighter.js').Fighter} fighter 戦う人の状態（読むだけ）
  * @param {boolean} onRight 画面の右側に描くか（右寄せで、右から減る）
@@ -84,15 +84,16 @@ function drawFighterBars(ctx, fighter, onRight) {
 }
 
 /**
- * 戦闘の表示を描く。二人のバー（左がプレイヤー、右が NPC）、上端の中央に残り時間、決着していれば画面の中央に勝敗の文字。状態は読むだけ。
+ * 戦闘の表示を描く。二人のバー（左に立つ人＝右向きが左上、右に立つ人＝左向きが右上。向きは戦闘の間変わらないのでバーの左右も変わらない）、上端の中央に残り時間、決着していれば画面の中央に勝敗の文字。状態は読むだけ。
  * @param {CanvasRenderingContext2D} ctx 描く先
  * @param {import('../rules/battle.js').Battle} battle 戦闘の状態（読むだけ）
  * @returns {void}
  */
 export function drawBattleHud(ctx, battle) {
   ctx.save();
-  drawFighterBars(ctx, battle.fighters[0], false);
-  drawFighterBars(ctx, battle.fighters[1], true);
+  for (const fighter of battle.fighters) {
+    drawFighterBars(ctx, fighter, fighter.facing === -1);
+  }
   ctx.fillStyle = HUD_COLORS.text;
   ctx.font = fontOf(BATTLE_VIEW.timerTextSize);
   ctx.textAlign = 'center';
