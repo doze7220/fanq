@@ -120,11 +120,16 @@ export const GALLERY = Object.freeze({
  *  - flinchMs < staggerMs（よろけはのけぞりより長い）。
  *  - staggerDamageRatio > 1（よろけにするヒットはダメージが増える）。
  *  - walkForwardSpeed > walkBackSpeed（前へ歩く方が速い）。
- * @type {{ bodyHalfWidth: number, timeLimitMs: number, walkForwardSpeed: number, walkBackSpeed: number, flinchMs: number, staggerMs: number, staggerDamageRatio: number, guardMs: number, minDamage: number, simStepMs: number }}
+ *  - minStageDots >= 4 * bodyHalfWidth（二人がくっついて立てる幅。今 24 >= 20）。
+ *  - minStageDots <= SCREEN.width / BATTLE_VIEW.scale（戦闘の映す範囲の幅。今 24 <= 240）。
+ *  - bodyHalfWidth === PERSON.footHalfWidth（街から入る戦闘の舞台の壁が、建物・置き物のマスの境目（背景の街並みの絵の位置）にそろうため。今 5 = 5）。
+ * @type {{ bodyHalfWidth: number, minStageDots: number, timeLimitMs: number, walkForwardSpeed: number, walkBackSpeed: number, flinchMs: number, staggerMs: number, staggerDamageRatio: number, guardMs: number, minDamage: number, simStepMs: number }}
  */
 export const BATTLE = Object.freeze({
-  /** 体の幅の半分（ドット。戦闘の画面のドット）。idle の絵の胴の幅に合わせる。体と体の間・舞台の端での止め方は js/rules/battleStage.js が求める。 */
+  /** 体の幅の半分（ドット。戦闘の画面のドット）。idle の絵の胴の幅に合わせる。体と体の間・舞台の端での止め方は js/rules/battleStage.js が求める。PERSON.footHalfWidth と同じにする（街から入る戦闘の舞台の壁が、建物・置き物のマスの境目にそろう。js/rules/townStage.js の整数の足元の点での壁の探し方が前提にする）。 */
   bodyHalfWidth: 5,
+  /** 舞台の最小の幅（ドット。戦闘の画面のドット）。地図の壁の間がこれより狭いときは、壁より優先してこの幅を確保する。舞台を作るのは js/rules/townStage.js。 */
+  minStageDots: 24,
   /** 1試合の制限時間（ミリ秒）。 */
   timeLimitMs: 60000,
   /** 前（相手のいる方）へ歩く速さ（ドット／秒）。 */
@@ -150,7 +155,7 @@ export const BATTLE = Object.freeze({
  * 値を変えるときは次の関係を守る。
  *  - jab.windupMs + jab.extendMs < straight.windupMs + straight.extendMs（同時に出すとジャブが先に当たる。今 100 < 350）。
  *  - jab.reach < straight.reach（今 7 < 11）。
- *  - (BATTLE_VIEW.npcX - BATTLE_VIEW.playerX) - 2 * BATTLE.bodyHalfWidth > straight.reach（始まりはどちらも届かない。今 22 > 11）。
+ *  - (BATTLE_VIEW.npcX - BATTLE_VIEW.playerX) - 2 * BATTLE.bodyHalfWidth > straight.reach（開発用の起動方法（?battle）の決まった舞台 standardStage（js/rules/battleStage.js）の始まりは、どちらも届かない。今 22 > 11。街から入る戦闘は横の差のままなので、届く間合いから始まることもある）。
  *  - reach + BATTLE.bodyHalfWidth は、その絵（ジャブは attack、ストレートは straight）の拳の先の、足元の中央からの距離と同じにする（今 12・16）。
  *  - straight.damage はジャブの 2〜3 倍（今 2.5 倍）。
  * @type {{ jab: { windupMs: number, extendMs: number, recoveryMs: number, reach: number, damage: number }, straight: { windupMs: number, extendMs: number, recoveryMs: number, reach: number, damage: number } }}
@@ -238,9 +243,9 @@ export const NPC_STYLE = Object.freeze({
 export const BATTLE_VIEW = Object.freeze({
   /** 戦闘の画面で1ドットを論理解像度の何ピクセルで描くか（整数。SCREEN の幅・高さを割り切る値にする）。 */
   scale: 4,
-  /** 左に立つ人の始まりの足元の x（ドット）。戦闘の舞台の始まりの立ち位置（js/rules/battleStage.js の standardStage）とズームのつなぎがこの値を使う。 */
+  /** 開発用の起動方法（?battle）の決まった舞台（js/rules/battleStage.js の standardStage）で、左に立つ人の始まりの足元の x（ドット）。街から入る戦闘の立ち位置は js/rules/townStage.js が地図から決める。 */
   playerX: 104,
-  /** 右に立つ人の始まりの足元の x（ドット）。戦闘の舞台の始まりの立ち位置（js/rules/battleStage.js の standardStage）とズームのつなぎがこの値を使う。 */
+  /** 開発用の起動方法（?battle）の決まった舞台（js/rules/battleStage.js の standardStage）で、右に立つ人の始まりの足元の x（ドット）。街から入る戦闘の立ち位置は js/rules/townStage.js が地図から決める。 */
   npcX: 136,
   /** 二人の足元の y と、床の上端（ドット）。 */
   footY: 116,
@@ -289,7 +294,7 @@ export const COIN = Object.freeze({
   startCoins: 10,
   /** 所持コインが0枚の人がモーテルで目覚めたときにもらう枚数（枚）。 */
   wakeCoins: 1,
-  /** コインを見せられる横の距離（ドット）。 */
+  /** コインを見せられる横の距離（ドット）。showRangeDots + 2 * BATTLE.bodyHalfWidth <= SCREEN.width / BATTLE_VIEW.scale を守る（見せ合える二人が戦闘の映す範囲に収まる。今 48 + 10 = 58 <= 240）。 */
   showRangeDots: 48,
   /** コインを見せられる上下のずれ（ドット）。 */
   showRangeYDots: 12,
