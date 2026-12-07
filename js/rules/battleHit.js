@@ -14,7 +14,7 @@ import { bodyGap } from './battleStage.js';
  */
 
 /**
- * パンチが相手に届くかを求める。届くかを求めるのはここだけ：resolveHit と NPC の戦い方（js/rules/npcSight.js・npcFighting.js）はこれを呼び、
+ * パンチが相手に届くかを求める。届くかを求めるのはここだけ：resolveHit と NPC の戦い方はこれを呼び（NPC は js/rules/npcSight.js の reachBand を通して呼ぶ。npcFighting.js は reachBand を使う）、
  * bodyGap と PUNCH[...].reach を自分で比べない。二人の x を読むだけで、何も書き換えない。
  * @param {{ x: number }} attacker 攻撃する側（戦う人でも、x だけを持つもの（NPC が受け取った相手の見た目の位置）でもよい）
  * @param {{ x: number }} defender 受ける側（同上）
