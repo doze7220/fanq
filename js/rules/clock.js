@@ -9,26 +9,26 @@ import { CLOCK } from '../tuning.js';
  *  - js/rules/clock.js の PERIODS・PERIOD_ORDER
  *  - js/tuning.js の CLOCK.periodStartHours・DAY_TINT
  *  - js/view/townHud.js の PERIOD_LABELS
- *  - js/rules/living.js の DINER_OPEN_PERIODS
- *  - js/rules/npcRoutine.js の routineGoal
+ * PERIOD_ORDER は朝を先頭、日をまたぐ夜を最後にする（periodOf・periodStamp がこの並びに頼る）。
+ * ダイナー・モーテル・NPC の予定（living.js・npcRoutine.js）は時間帯の値を見ない
+ * （食事は periodStamp で時間帯ごとに1回と数えるだけ）。
  */
 
 /**
  * 時間帯の値。CLOCK.periodStartHours・DAY_TINT の鍵と同じ。
- * @type {{ morning: 'morning', noon: 'noon', evening: 'evening', night: 'night' }}
+ * @type {{ morning: 'morning', noon: 'noon', night: 'night' }}
  */
 export const PERIODS = Object.freeze({
   morning: 'morning',
   noon: 'noon',
-  evening: 'evening',
   night: 'night',
 });
 
 /**
- * 一日の中での時間帯の並び。朝を先頭にする（periodStamp が頼る）。
+ * 一日の中での時間帯の並び。朝を先頭、日をまたぐ夜を最後にする（periodOf・periodStamp が頼る）。
  * @type {readonly string[]}
  */
-const PERIOD_ORDER = Object.freeze([PERIODS.morning, PERIODS.noon, PERIODS.evening, PERIODS.night]);
+const PERIOD_ORDER = Object.freeze([PERIODS.morning, PERIODS.noon, PERIODS.night]);
 
 /**
  * ゲーム内の1時間の長さ（実時間のミリ秒）。ゲーム内の時刻を1時間進めるは ms に HOUR_MS を足すこと。
@@ -93,7 +93,7 @@ export function clockReading(clock) {
 }
 
 /**
- * 時刻の時間帯を返す。ちょうど区切りの時刻は新しい時間帯（11:00 ちょうどは昼）。夜は日をまたぐ。
+ * 時刻の時間帯を返す。CLOCK.periodStartHours のちょうどの時刻は新しい時間帯。夜は night の始まりから翌日の morning の始まりまで（日をまたぐ）。
  * @param {Clock} clock 時刻
  * @returns {string} PERIODS の値
  */
@@ -110,7 +110,7 @@ export function periodOf(clock) {
 }
 
 /**
- * 時間帯1回ごとに違う番号を返す。夜は 20:00〜翌6:00 を1つとして数える。
+ * 時間帯1回ごとに違う番号を返す。夜（night の始まりから翌日の morning の始まりまで）を1つとして数える。
  * 一日の区切りを朝の始まりにずらして数えるので、日をまたぐ夜が1つの番号になる。
  * PERIOD_ORDER の先頭が朝であることに頼る。
  * @param {Clock} clock 時刻

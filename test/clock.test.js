@@ -29,8 +29,10 @@ function at(day, hour, minute = 0) {
 }
 
 test('一日の長さと始まりの時刻', () => {
-  assert.equal(CLOCK.dayMs, 10 * 60 * 1000);
+  assert.equal(CLOCK.dayMs, 6 * 60 * 1000);
+  assert.equal(HOUR_MS, 15 * 1000);
   assert.equal(HOUR_MS * 24, CLOCK.dayMs);
+  assert.deepEqual(Object.values(PERIODS), ['morning', 'noon', 'night']);
   assert.equal(hoursToMs(2), 2 * HOUR_MS);
   const c = createClock();
   assert.deepEqual(clockReading(c), { day: 0, hour: CLOCK.startHour, minute: 0 });
@@ -49,8 +51,7 @@ test('時間帯の区切りの境目', () => {
   const justBefore = (h) => at(0, h - 1, 59);
   assert.equal(periodOf(justBefore(S.noon)), PERIODS.morning);
   assert.equal(periodOf(at(0, S.noon)), PERIODS.noon);
-  assert.equal(periodOf(justBefore(S.evening)), PERIODS.noon);
-  assert.equal(periodOf(at(0, S.evening)), PERIODS.evening);
+  assert.equal(periodOf(justBefore(S.night)), PERIODS.noon);
   assert.equal(periodOf(at(0, S.night)), PERIODS.night);
   assert.equal(periodOf(at(0, 23, 59)), PERIODS.night);
   assert.equal(periodOf(at(0, 0)), PERIODS.night);
@@ -58,11 +59,31 @@ test('時間帯の区切りの境目', () => {
   assert.equal(periodOf(at(0, S.morning)), PERIODS.morning);
 });
 
+test('6分で1日が巡る（朝 → 昼 → 夜 → 翌日の朝、境目は 5時・13時・21時ちょうど）', () => {
+  const c = createClock(5);
+  const periodMs = CLOCK.dayMs / 3;
+  assert.equal(periodMs, 120000);
+  assert.equal(periodOf(c), PERIODS.morning);
+  const expected = [PERIODS.noon, PERIODS.night, PERIODS.morning];
+  let prev = PERIODS.morning;
+  for (const next of expected) {
+    advanceClock(c, periodMs - 1);
+    assert.equal(periodOf(c), prev);
+    advanceClock(c, 1);
+    assert.equal(periodOf(c), next);
+    prev = next;
+  }
+  assert.deepEqual(clockReading(c), { day: 1, hour: 5, minute: 0 });
+});
+
 test('夜が日をまたいでも periodStamp は1つ', () => {
-  assert.equal(periodStamp(at(0, 21)), periodStamp(at(1, 2)));
-  assert.notEqual(periodStamp(at(1, 2)), periodStamp(at(1, 6)));
-  assert.notEqual(periodStamp(at(0, S.noon)), periodStamp(at(0, S.evening)));
+  assert.equal(periodStamp(at(0, 23)), periodStamp(at(1, 2)));
+  assert.notEqual(periodStamp(at(1, 2)), periodStamp(at(1, 5)));
   assert.notEqual(periodStamp(at(1, S.noon)), periodStamp(at(0, S.noon)));
+  const m = periodStamp(at(0, S.morning));
+  assert.equal(periodStamp(at(0, S.noon)), m + 1);
+  assert.equal(periodStamp(at(0, S.night)), m + 2);
+  assert.equal(periodStamp(at(1, S.morning)), m + 3);
 });
 
 test('nextMorningMs は次の朝の始まり', () => {
