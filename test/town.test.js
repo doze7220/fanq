@@ -11,7 +11,7 @@ import { stageToTown } from '../js/rules/townStage.js';
 import { footRange } from '../js/rules/battleStage.js';
 import { playerStats } from '../js/rules/fighterStats.js';
 import { OFFER_PHASES, askedBy, showCoin, startApproach } from '../js/rules/coinExchange.js';
-import { PERIODS, HOUR_MS, clockReading, periodOf, hoursToMs, nextMorningMs } from '../js/rules/clock.js';
+import { PERIODS, clockReading, periodOf, hoursToMs, periodStamp } from '../js/rules/clock.js';
 import { AWAY_REASONS, isAway, knockOut, msUntilReturn } from '../js/rules/living.js';
 import { rankOf, rankCount } from '../js/rules/ranking.js';
 import {
@@ -584,20 +584,22 @@ test('いないプレイヤーには NPC が見せてこず、プレイヤーの
   assert.deepEqual([town.player.x, town.player.y], [x, y]);
 });
 
-test('playerAct: 昼のダイナーの入口で食べる（eat）。朝のダイナー・入口でない所ではコインを見せる。夜のモーテルの入口で寝る', () => {
-  const eat = createTown({ seed: 2, npcCount: 0 });
-  eat.clock.ms = msInPeriod(PERIODS.noon, 1);
-  standAtEntrance(eat, eat.player, 'diner');
-  playerAct(eat);
-  assert.equal(eat.player.away.reason, AWAY_REASONS.eat);
-  assert.equal(eat.player.away.returnAt, eat.clock.ms + hoursToMs(LIVING.eatHours));
+test('playerAct: 朝・昼・夜のダイナーの入口で食べる（eat）。この時間帯にもう食べた入口・入口でない所ではコインを見せる。モーテルの入口ではどの時間帯でも寝る', () => {
+  for (const period of Object.values(PERIODS)) {
+    const eat = createTown({ seed: 2, npcCount: 0 });
+    eat.clock.ms = msInPeriod(period, 1);
+    standAtEntrance(eat, eat.player, 'diner');
+    playerAct(eat);
+    assert.equal(eat.player.away.reason, AWAY_REASONS.eat, period);
+    assert.equal(eat.player.away.returnAt, eat.clock.ms + hoursToMs(LIVING.eatHours), period);
 
-  const sleep = createTown({ seed: 2, npcCount: 0 });
-  sleep.clock.ms = msInPeriod(PERIODS.night, 1);
-  standAtEntrance(sleep, sleep.player, 'motel');
-  playerAct(sleep);
-  assert.equal(sleep.player.away.reason, AWAY_REASONS.sleep);
-  assert.equal(sleep.player.away.returnAt, nextMorningMs(sleep.clock));
+    const sleep = createTown({ seed: 2, npcCount: 0 });
+    sleep.clock.ms = msInPeriod(period, 1);
+    standAtEntrance(sleep, sleep.player, 'motel');
+    playerAct(sleep);
+    assert.equal(sleep.player.away.reason, AWAY_REASONS.sleep, period);
+    assert.equal(sleep.player.away.returnAt, sleep.clock.ms + hoursToMs(LIVING.sleepHours), period);
+  }
 
   /**
    * プレイヤーを place の入口（null なら出発点）に立たせ、その右隣に NPC を置いた街を作る。
@@ -617,10 +619,11 @@ test('playerAct: 昼のダイナーの入口で食べる（eat）。朝のダイ
     assert.ok(canStand(t.map, n.x, n.y), '隣の NPC を立てる所に置けない');
     return t;
   };
-  const morning = withNeighbor('diner', msInPeriod(PERIODS.morning, 1));
-  playerAct(morning);
-  assert.equal(isAway(morning.player), false);
-  assert.equal(morning.exchange.offers.length, 1);
+  const ate = withNeighbor('diner', msInPeriod(PERIODS.morning, 1));
+  ate.player.lastAteStamp = periodStamp(ate.clock);
+  playerAct(ate);
+  assert.equal(isAway(ate.player), false);
+  assert.equal(ate.exchange.offers.length, 1);
 
   const elsewhere = withNeighbor(null, msInPeriod(PERIODS.noon, 1));
   playerAct(elsewhere);
@@ -636,36 +639,47 @@ test('playerAct: 昼のダイナーの入口で食べる（eat）。朝のダイ
   assert.equal(offer.phase, OFFER_PHASES.accepted);
 });
 
-test('NPC の一日の予定: 夜になるとモーテルに向かって寝て、翌朝の始まりの後に入口に戻り HP が回復している', () => {
-  const town = createTown({ seed: 31, npcCount: 6 });
-  sidelinePlayer(town);
-  const npcs = town.people.slice(1);
-  for (const n of npcs) n.hp = 1;
-  const expected = npcs.map((n) => healedHp(n, LIVING.sleepHealRatio));
-  town.clock.ms = msInPeriod(PERIODS.night, 0) - HOUR_MS / 60;
-  const morning = nextMorningMs({ ms: msInPeriod(PERIODS.night, 0) });
-  let slept = false;
-  while (town.clock.ms < morning + DT) {
-    stepTown(town, NONE, DT);
-    if (npcs.some((n) => isAway(n) && n.away.reason === AWAY_REASONS.sleep)) slept = true;
-    for (const p of town.people) assert.ok(canStand(town.map, p.x, p.y));
+test('NPC の一日の予定: HP が足りない NPC は朝からでも夜からでもモーテルに向かって寝て、寝始めの sleepHours 時間後ちょうどに戻り、戻ったティックに入口の近くにいて HP が回復している', () => {
+  for (const period of [PERIODS.morning, PERIODS.night]) {
+    const town = createTown({ seed: 31, npcCount: 6 });
+    sidelinePlayer(town);
+    const npcs = town.people.slice(1);
+    for (const n of npcs) n.hp = 1;
+    const expected = npcs.map((n) => healedHp(n, LIVING.sleepHealRatio));
+    town.clock.ms = msInPeriod(period, 0);
+    const motel = town.map.entrances.motel;
+    const reach = NPC.walkSpeed * (DT / 1000) * 2;
+    const sleptAt = npcs.map(() => null);
+    const returned = npcs.map(() => false);
+    const cap = Math.ceil(((LIVING.errandMaxMs + hoursToMs(LIVING.sleepHours)) * 1.2) / DT);
+    for (let t = 0; t < cap && returned.includes(false); t += 1) {
+      stepTown(town, NONE, DT);
+      npcs.forEach((n, i) => {
+        if (sleptAt[i] === null) {
+          if (isAway(n) && n.away.reason === AWAY_REASONS.sleep) {
+            sleptAt[i] = town.clock.ms;
+            // 時刻の足し算の浮動小数点の誤差だけを許す。
+            assert.ok(Math.abs(n.away.returnAt - sleptAt[i] - hoursToMs(LIVING.sleepHours)) < 1e-6, `NPC ${n.id}`);
+          }
+        } else if (!returned[i] && !isAway(n)) {
+          returned[i] = true;
+          assert.ok(Math.hypot(n.x - motel.x, n.y - motel.y) <= reach, `NPC ${n.id} が入口にいない（${period}）`);
+          assert.equal(n.hp, expected[i], `NPC ${n.id}`);
+        }
+      });
+      for (const p of town.people) assert.ok(canStand(town.map, p.x, p.y));
+    }
+    assert.ok(sleptAt.every((v) => v !== null), `寝ていない NPC がいる（${period}）`);
+    assert.ok(returned.every(Boolean), `戻っていない NPC がいる（${period}）`);
   }
-  assert.ok(slept, '寝ていない');
-  const motel = town.map.entrances.motel;
-  const reach = NPC.walkSpeed * (DT / 1000) * 2;
-  npcs.forEach((n, i) => {
-    assert.equal(isAway(n), false, `NPC ${n.id}`);
-    assert.ok(Math.hypot(n.x - motel.x, n.y - motel.y) <= reach, `NPC ${n.id} が入口にいない`);
-    assert.equal(n.hp, expected[i], `NPC ${n.id}`);
-  });
 });
 
-test('NPC の一日の予定: 昼に HP が減った NPC はダイナーに向かい、食べて1時間いなくなり、戻ったとき HP が回復している', () => {
+test('NPC の一日の予定: HP が間の値の NPC は朝もダイナーに向かい、食べて eatHours いなくなり、戻ったとき HP が回復している', () => {
   const town = createTown({ seed: 41, npcCount: 1 });
   sidelinePlayer(town);
   const npc = town.people[1];
-  npc.hp = 1;
-  town.clock.ms = msInPeriod(PERIODS.noon, 1);
+  npc.hp = Math.floor((npc.stats.maxHp * (LIVING.npcSleepHpRatio + LIVING.npcHungryHpRatio)) / 2);
+  town.clock.ms = msInPeriod(PERIODS.morning, 1);
   const expected = healedHp(npc, LIVING.eatHealRatio);
   const cap = Math.ceil((LIVING.errandMaxMs + hoursToMs(LIVING.eatHours) * 2) / DT);
   let ateAt = null;

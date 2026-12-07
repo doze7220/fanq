@@ -59,7 +59,7 @@ export function fastForwardTown(town, durationMs) {
 
 /**
  * プレイヤーがいない間、戻る時刻まで stepTown で進める。残り時間は living.js の msUntilReturn から求める（away.returnAt を引き算しない）。
- * 最後の刻みは戻る時刻ちょうどに着き（1時間・翌朝・24時間後ちょうど）、そのティックで returnDuePeople が戻す。
+ * 最後の刻みは戻る時刻ちょうどに着き（食べる・寝る・暗転の戻る時刻ちょうど。長さは LIVING.eatHours・sleepHours・knockoutHours）、そのティックで returnDuePeople が戻す。
  * 残りが 0 以下でも1回 stepTown が走る。回数の上限は Math.ceil(残り / 刻み) + 2。プレイヤーがいなければ何もしない。
  * 呼ぶ場面：プレイヤーがいない間の暗転の真っ暗の間に、街のシーンから1回の update の中でまとめて呼ぶ。
  * @param {import('./town.js').Town} town 街の状態（書き換える）

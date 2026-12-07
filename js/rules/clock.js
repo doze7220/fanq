@@ -121,14 +121,3 @@ export function periodStamp(clock) {
   const logicalDay = Math.floor(shifted / CLOCK.dayMs);
   return logicalDay * PERIOD_ORDER.length + PERIOD_ORDER.indexOf(periodOf(clock));
 }
-
-/**
- * 次の朝の始まりの時刻を返す。0時より前なら翌日の朝の始まり、0時を過ぎていればその日の朝の始まり。
- * @param {Clock} clock 時刻
- * @returns {number} 次の朝の始まりの ms
- */
-export function nextMorningMs(clock) {
-  const dayStart = Math.floor(clock.ms / CLOCK.dayMs) * CLOCK.dayMs;
-  const morning = dayStart + CLOCK.periodStartHours.morning * HOUR_MS;
-  return morning > clock.ms ? morning : morning + CLOCK.dayMs;
-}

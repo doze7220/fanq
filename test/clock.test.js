@@ -1,4 +1,4 @@
-/** 責務: 時刻のルール（js/rules/clock.js）の時刻の読み・時間帯・番号・次の朝を確かめる。 */
+/** 責務: 時刻のルール（js/rules/clock.js）の時刻の読み・時間帯・番号を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLOCK } from '../js/tuning.js';
@@ -11,7 +11,6 @@ import {
   clockReading,
   periodOf,
   periodStamp,
-  nextMorningMs,
 } from '../js/rules/clock.js';
 
 /** 時間帯の始まりの時（区切りを変えても期待する時間帯が保たれるよう、時刻はここから作る）。 */
@@ -84,9 +83,4 @@ test('夜が日をまたいでも periodStamp は1つ', () => {
   assert.equal(periodStamp(at(0, S.noon)), m + 1);
   assert.equal(periodStamp(at(0, S.night)), m + 2);
   assert.equal(periodStamp(at(1, S.morning)), m + 3);
-});
-
-test('nextMorningMs は次の朝の始まり', () => {
-  assert.equal(nextMorningMs(at(0, 21)), at(1, S.morning).ms);
-  assert.equal(nextMorningMs(at(1, 2)), at(1, S.morning).ms);
 });

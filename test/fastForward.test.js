@@ -134,22 +134,34 @@ test('食べる: 昼のダイナーの入口で playerAct → 早回しで、ち
   }
 });
 
-test('寝る: 0日目の夜（21時）と翌日の夜中（1時）のモーテルの入口で playerAct → 早回しで、翌朝の始まりちょうどに HP が回復して戻る', () => {
-  const starts = [msInPeriod(PERIODS.night, 1), CLOCK.dayMs + hoursToMs(1)];
-  const morningMs = CLOCK.dayMs + CLOCK.periodStartHours.morning * HOUR_MS;
+test('寝る: 朝・昼・夜と翌日の夜中（1時）のモーテルの入口で playerAct → 早回しで、ちょうど sleepHours 時間進み、HP が回復して戻り、寝ている間も街が進む', () => {
+  const starts = [
+    msInPeriod(PERIODS.morning, 1),
+    msInPeriod(PERIODS.noon, 1),
+    msInPeriod(PERIODS.night, 1),
+    CLOCK.dayMs + hoursToMs(1),
+  ];
+  const sleepMs = hoursToMs(LIVING.sleepHours);
   for (const ms of starts) {
     const town = createTown({ seed: 4, npcCount: 3 });
     town.clock.ms = ms;
     town.player.hp = 10;
     standAtEntrance(town, town.player, 'motel');
     const expectedHp = healedHp(town.player, LIVING.sleepHealRatio);
+    const before = snapshot(town);
     playerAct(town);
     assert.equal(town.player.away.reason, AWAY_REASONS.sleep);
-    fastForwardWhileAway(town);
-    assert.ok(Math.abs(town.clock.ms - morningMs) < EPS, `開始 ${ms}`);
+    const advanced = fastForwardWhileAway(town);
+    assert.ok(Math.abs(town.clock.ms - (ms + sleepMs)) < EPS, `開始 ${ms}`);
+    assert.ok(Math.abs(advanced - sleepMs) < EPS, `開始 ${ms}`);
     assert.equal(town.player.hp, expectedHp);
     assert.equal(isAway(town.player), false);
     assert.equal(town.player.x, town.map.entrances.motel.x);
+    const after = snapshot(town);
+    assert.ok(
+      after.slice(1).some((p, i) => p.x !== before[i + 1].x || p.y !== before[i + 1].y),
+      `寝ている間に NPC が1人も動いていない（開始 ${ms}）`,
+    );
   }
 });
 
