@@ -213,27 +213,83 @@ export const NPC_FIGHTER = Object.freeze({
 });
 
 /**
- * NPC の戦い方（考える間・手の出しやすさ・ストレートの選びやすさ・下がりやすさ・下がる長さ）の幅と固定値。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。
- * 幅の意味：thinkMs は考える間の基準（ミリ秒。この間隔ごとに手を出すか下がるかを決める）、punchChance は届く距離で考えた1回にパンチを出す確率、straightChance はジャブも届くときにストレートを選ぶ確率、retreatChance は考えた1回に下がり始める確率、retreatMs は下がり続ける長さ（ミリ秒）。thinkJitter は考える間に掛けるばらつきの幅（人ごとに変えない固定値）。
+ * NPC の戦い方の癖の幅と、本サブフェイズの全員の頭のよさ。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。
+ * 幅の意味：aggression は攻めっ気（前へ出る・手を出す多さ）、guarding はガードのしやすさ（下がってガードする多さ）、straightBias はジャブも届くときにストレートを選ぶ確率。smarts は頭のよさ（反応の速さ・見間違いとためらいの少なさ・読みの正確さをまとめて変える1つの数値。0 が鈍く 1 が鋭い。NPC_MIND を通して働きの数値になる）で、本サブフェイズは全員同じ値（乱数を引かない。後の Phase で NPC ごとに違う値を入れる所）。
  * 値を変えるときは次の関係を守る。
- *  - thinkMs.min × (1 − thinkJitter) > 0（考える間が 0 以下にならない）。
- *  - punchChance・straightChance・retreatChance の幅は 0 以上 1 以下。
- *  - thinkMs.min は人の反応より遅めにし、punchChance.max も上げすぎない（プレイヤーが楽に勝てる程度にする。反応を速くしすぎない、手を出しすぎない）。
- * @type {{ thinkMs: { min: number, max: number }, punchChance: { min: number, max: number }, straightChance: { min: number, max: number }, retreatChance: { min: number, max: number }, retreatMs: { min: number, max: number }, thinkJitter: number }}
+ *  - aggression・guarding・straightBias の幅は 0 以上 1 以下。smarts は 0 以上 1 以下。
+ *  - aggression.max × (1 + NPC_MIND.pressBonus) < 1（近づく確率が 1 にならない＝ずっと突っ込み続けない。今 0.9）。
+ *  - 強さの目安：本サブフェイズは全員がプレイヤーに楽に負ける程度。人間 vs NPC の勝ちやすさは ?battle の戦績とテストプレイで確かめ、NPC_STYLE・NPC_MIND の値だけで直す。NPC 同士の勝率は難しさの目安にしない。
+ * @type {{ aggression: { min: number, max: number }, guarding: { min: number, max: number }, straightBias: { min: number, max: number }, smarts: number }}
  */
 export const NPC_STYLE = Object.freeze({
-  /** 考える間の基準（ミリ秒）の幅。 */
-  thinkMs: Object.freeze({ min: 350, max: 650 }),
-  /** 届く距離で、考えた1回にパンチを出す確率の幅。 */
-  punchChance: Object.freeze({ min: 0.3, max: 0.55 }),
+  /** 攻めっ気（前へ出る・手を出す多さ）の幅。 */
+  aggression: Object.freeze({ min: 0.2, max: 0.6 }),
+  /** ガードのしやすさ（下がってガードする多さ）の幅。 */
+  guarding: Object.freeze({ min: 0.1, max: 0.5 }),
   /** ジャブも届くときに、ストレートを選ぶ確率の幅。 */
-  straightChance: Object.freeze({ min: 0.2, max: 0.5 }),
-  /** 考えた1回に、後ろへ下がり始める確率の幅。 */
-  retreatChance: Object.freeze({ min: 0.08, max: 0.2 }),
-  /** 下がり続ける長さ（ミリ秒）の幅。 */
-  retreatMs: Object.freeze({ min: 300, max: 700 }),
-  /** 考える間に掛けるばらつきの幅（間隔 × (1 + thinkJitter × (2r − 1))。人ごとに変えない固定値）。 */
+  straightBias: Object.freeze({ min: 0.2, max: 0.5 }),
+  /** 頭のよさ（0〜1。全員同じ。本サブフェイズは低い値）。 */
+  smarts: 0.2,
+});
+
+/**
+ * NPC の頭の働きの数値。js/rules/npcFighting.js の npcMind が、{ dull, sharp }（頭のよさ 0 と 1 のときの値）の項目を dull + (sharp − dull) × smarts で直線に換算する。
+ * 値を変えるときは次の関係を守る。
+ *  - reactionMs.dull >= reactionMs.sharp >= reactionFloorMs（頭のよさが最も高くても人の反応より速くしない。今 350 ≥ 250 ≥ 250）。
+ *  - thinkMs.dull >= thinkMs.sharp、thinkMs.sharp × (1 − thinkJitter) > 0。
+ *  - 確率の項目（misreadChance・hesitateChance・readChance・readSlipChance の dull・sharp と、punchChance・stepInChance・retreatChance・guardChance・punishChance）は 0 以上 1 以下。向き：misreadChance・hesitateChance・readSlipChance は dull >= sharp、readChance は dull <= sharp。
+ *  - 1 <= readAfterRepeats <= readCap（今 3 ≤ 5。覚える量の上限）。
+ *  - seenSlots × BATTLE.simStepMs > reactionMs.dull（見た目の記録が反応の遅れより長く持てる。刻みは描画なしの戦闘の simStepMs 以上で、シーンの 1 ティックは 1000/60 ms。今 640 > 350）。
+ *  - guardHoldMs >= PUNCH.straight.windupMs + PUNCH.straight.extendMs − reactionMs.sharp（振りかぶりを見て押し始めてから当たる瞬間まで押していられる。今 300 ≥ 100）。
+ *  - stepInMs >= (PUNCH.straight.reach − PUNCH.jab.reach) / BATTLE.walkForwardSpeed × 1000（ストレートだけが届く距離からジャブの届く距離まで歩ける。今 300 ≥ 100）。
+ *  - wallNearDots > 0。
+ * @type {{ reactionFloorMs: number, reactionMs: { dull: number, sharp: number }, thinkMs: { dull: number, sharp: number }, thinkJitter: number, misreadChance: { dull: number, sharp: number }, hesitateChance: { dull: number, sharp: number }, hesitateMs: number, readChance: { dull: number, sharp: number }, readSlipChance: { dull: number, sharp: number }, readAfterRepeats: number, readCap: number, seenSlots: number, punchChance: number, stepInChance: number, retreatChance: number, guardChance: number, punishChance: number, pressBonus: number, wallNearDots: number, retreatMs: number, guardHoldMs: number, stepInMs: number }}
+ */
+export const NPC_MIND = Object.freeze({
+  /** 反応の遅れの下限（ミリ秒。人の反応の幅）。 */
+  reactionFloorMs: 250,
+  /** 反応の遅れ（ミリ秒。相手の動きを見てから受け取るまで）。頭のよさが高いほど短い。 */
+  reactionMs: Object.freeze({ dull: 350, sharp: 250 }),
+  /** 考える間の基準（ミリ秒）。頭のよさが高いほど短い。 */
+  thinkMs: Object.freeze({ dull: 550, sharp: 300 }),
+  /** 考える間に掛けるばらつきの幅（間隔 × (1 + thinkJitter × (2r − 1))。頭のよさによらない固定値）。 */
   thinkJitter: 0.3,
+  /** 見間違える確率。頭のよさが高いほど低い。 */
+  misreadChance: Object.freeze({ dull: 0.3, sharp: 0.03 }),
+  /** ためらう確率（反応・隙への手を遅らせる、考えての手を出さない）。頭のよさが高いほど低い。 */
+  hesitateChance: Object.freeze({ dull: 0.4, sharp: 0.05 }),
+  /** ためらったときに手を遅らせる長さ（ミリ秒）。 */
+  hesitateMs: 200,
+  /** 読んだ相手のやり方に返す確率の基準（読みの強さを掛ける）。頭のよさが高いほど高い。 */
+  readChance: Object.freeze({ dull: 0.3, sharp: 0.9 }),
+  /** 読みが外れて隣の帯の強さで読んでしまう確率。頭のよさが高いほど低い。 */
+  readSlipChance: Object.freeze({ dull: 0.4, sharp: 0.05 }),
+  /** 同じやり方を何回続けて見たら読み始めるか（回）。 */
+  readAfterRepeats: 3,
+  /** 読みの回数の上限（回。覚える量の上限）。 */
+  readCap: 5,
+  /** 見た目の記録の個数（環状の配列の大きさ）。 */
+  seenSlots: 64,
+  /** 帯ごとに考えるとき、パンチを出す確率に掛ける基準（攻めっ気を掛ける）。 */
+  punchChance: 0.5,
+  /** 踏み込む確率に掛ける基準（攻めっ気を掛ける）。 */
+  stepInChance: 0.4,
+  /** 下がる確率に掛ける基準（ガードのしやすさを掛ける）。 */
+  retreatChance: 0.4,
+  /** ストレートの振りかぶりを見て守る確率に掛ける基準（ガードのしやすさを掛ける）。 */
+  guardChance: 0.8,
+  /** 相手の隙（戻り・のけぞり・よろけ）を見て手を出す確率に掛ける基準（攻めっ気を掛ける）。 */
+  punishChance: 0.6,
+  /** 壁に近い相手・下がり続ける相手を押し込むときの、前へ出る確率の足し分に掛ける基準（攻めっ気を掛ける）。 */
+  pressBonus: 0.5,
+  /** 壁に近いとみなす、後ろの端までの残り（ドット）。 */
+  wallNearDots: 12,
+  /** 下がる企ての長さ（ミリ秒）。 */
+  retreatMs: 400,
+  /** その場で後ろを押してガードする企ての長さ（ミリ秒）。 */
+  guardHoldMs: 300,
+  /** 踏み込んでジャブを出す企てで、前へ歩く長さの上限（ミリ秒）。 */
+  stepInMs: 300,
 });
 
 /**
