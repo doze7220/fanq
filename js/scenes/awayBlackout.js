@@ -3,7 +3,7 @@
  * プレイヤーがいない間の暗転（暗いまま渡された後の早回し・一言・明ける見せ方を含む）はこのファイルが持つ。
  */
 import { Engine, Scene } from 'oz';
-import { SCREEN, TRANSITION, AWAY_VIEW } from '../tuning.js';
+import { SCREEN, TRANSITION, AWAY_VIEW, LIVING } from '../tuning.js';
 import { LAYERS } from '../names.js';
 import { AWAY_REASONS } from '../rules/living.js';
 
@@ -21,11 +21,12 @@ const MESSAGE_COLOR = '#fff';
 
 /**
  * いなくなった理由ごとの、真っ暗の間に見せる一言。鍵は living.js の AWAY_REASONS の値。
+ * 寝るの一言は LIVING.sleepHours から作る（寝る長さを変えても一言がずれないように、数値を直書きしない）。
  * @type {Readonly<Record<string, string>>}
  */
 export const AWAY_MESSAGES = Object.freeze({
   [AWAY_REASONS.eat]: '1時間後……',
-  [AWAY_REASONS.sleep]: '翌朝……',
+  [AWAY_REASONS.sleep]: `${LIVING.sleepHours}時間後……`,
   [AWAY_REASONS.knockout]: '24時間後……',
 });
 

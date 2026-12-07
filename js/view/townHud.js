@@ -32,15 +32,15 @@ const ANSWER_HINT = 'Z・X・C：受ける　V：断る';
  * 時間帯の名前（時刻の表示に添える）。鍵は js/rules/clock.js の PERIODS の値と同じ。
  * @type {Readonly<Record<string, string>>}
  */
-const PERIOD_LABELS = Object.freeze({ morning: '朝', noon: '昼', evening: '夕', night: '夜' });
+const PERIOD_LABELS = Object.freeze({ morning: '朝', noon: '昼', night: '夜' });
 
 /**
  * 建物の入口の案内の文字。鍵は js/rules/living.js の PLACES・PLACE_STATUS の値と同じ（表に無い組み合わせは描かない）。
  * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
  */
 const PLACE_HINTS = Object.freeze({
-  diner: Object.freeze({ open: 'Z：食べる', ate: 'この時間帯はもう食べた', closed: '準備中（昼から）' }),
-  motel: Object.freeze({ open: 'Z：寝る', closed: '夜になったら泊まれる' }),
+  diner: Object.freeze({ open: 'Z：食べる', ate: 'この時間帯はもう食べた' }),
+  motel: Object.freeze({ open: 'Z：寝る' }),
 });
 
 /**
