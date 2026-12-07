@@ -1,4 +1,4 @@
-/** 責務: ズームの計算（js/view/zoomProjection.js）の始まり・終わりの位置合わせ（origin が戦闘の画面の左端・足元の線に来る）・つぶれ方・透明度・位置の補間・時間の割り振りを確かめる。 */
+/** 責務: ズームの計算（js/view/zoomProjection.js）の始まり・終わりの位置合わせ（origin が戦闘の画面の左端・足元の線に来る）・つぶれ方・透明度・位置の補間・時間の割り振り・地図の奥の端の位置を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -7,6 +7,7 @@ import {
   zoomFrame,
   groundToScreen,
   groundRectToScreen,
+  farEdgeScreenY,
   billboardPlacement,
   billboardAlpha,
   visibleTileRange,
@@ -161,6 +162,25 @@ test('groundRectToScreen：隣のマスの間にすき間が出ない', () => {
     w: 16 * PIXEL.scale,
     h: 16 * PIXEL.scale,
   });
+});
+
+test('farEdgeScreenY：t=0 は 0 以下、床の行 0 の上端と同じ、t=1 はカメラによらない', () => {
+  const origin = { x: 200, y: 120 };
+  const f0 = zoomFrame({ camera: CAMERA, origin, t: 0 });
+  assert.equal(farEdgeScreenY(f0), -CAMERA.y * PIXEL.scale);
+  assert.ok(farEdgeScreenY(f0) <= 0);
+  for (const t of [0, 0.2, 0.37, 0.5, 0.8, 1]) {
+    const f = zoomFrame({ camera: CAMERA, origin, t });
+    assert.equal(farEdgeScreenY(f), groundRectToScreen(f, 0, 0, TOWN.tileDots, TOWN.tileDots).y, `t=${t}`);
+  }
+  const sin = Math.sin((ZOOM.lookDownDeg * Math.PI) / 180);
+  const expected = Math.round(
+    BATTLE_VIEW.footY * BATTLE_VIEW.scale - origin.y * BATTLE_VIEW.scale * sin,
+  );
+  const a = zoomFrame({ camera: CAMERA, origin, t: 1 });
+  const b = zoomFrame({ camera: { x: 3, y: 9 }, origin, t: 1 });
+  assert.equal(farEdgeScreenY(a), expected);
+  assert.equal(farEdgeScreenY(b), expected);
 });
 
 test('visibleTileRange：t=0 で街の画面のマスを含み、地図の中に収まる', () => {

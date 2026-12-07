@@ -154,6 +154,20 @@ export function groundRectToScreen(frame, x, y, w, h) {
 }
 
 /**
+ * 地図の奥の端（地図の上の辺、街の y = 0）が写る画面の y を求める（論理座標のピクセル。整数）。
+ * groundRectToScreen が行 0 のマスの上端に使う丸めと同じ値なので、床の上端と空の下端がすき間なく合う。
+ * t = 0 では −camera.y × PIXEL.scale で、カメラが地図の中にあれば（cameraOrigin はいつも 0 以上）0 以下になる
+ * ＝ズームの始まりの1コマでは空が見えない。
+ * t = 1 ではカメラに関わらず BATTLE_VIEW.footY × BATTLE_VIEW.scale − originY × BATTLE_VIEW.scale × sin(ZOOM.lookDownDeg) を丸めた値。
+ * 空と地面の境目はここだけで求める（描く側で写し方を数え直さない）。x は y に効かない。
+ * @param {ZoomFrame} frame 1コマのズームの値
+ * @returns {number} 地図の奥の端が写る画面の y（論理座標のピクセル。整数。0 以下なら画面の上端より上）
+ */
+export function farEdgeScreenY(frame) {
+  return Math.round(groundToScreen(frame, frame.originX, 0).y);
+}
+
+/**
  * 立て看板（壁・置き物・人・看板）を描く画面の位置と倍率を求める。立て看板はつぶさない。
  * 位置は drawBakedAt と同じく先に整数ドットにそろえる（始まりの1コマが街の画面と同じになるため）。
  * @param {ZoomFrame} frame 1コマのズームの値
