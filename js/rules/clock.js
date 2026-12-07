@@ -7,9 +7,10 @@ import { CLOCK } from '../tuning.js';
 /*
  * 【時間帯を足すときの書き足す所】
  *  - js/rules/clock.js の PERIODS・PERIOD_ORDER
- *  - js/tuning.js の CLOCK.periodStartHours・DAY_TINT
+ *  - js/tuning.js の CLOCK.periodStartHours・DAY_TINT・SKY.colors
  *  - js/view/townHud.js の PERIOD_LABELS
- * PERIOD_ORDER は朝を先頭、日をまたぐ夜を最後にする（periodOf・periodStamp がこの並びに頼る）。
+ *  - js/rules/daySky.js の SUN_RISE_PERIOD・SUN_SET_PERIOD・STAR_PERIOD（太陽・月の出入りや星の出る時間帯を変えるときだけ）
+ * PERIOD_ORDER は朝を先頭、日をまたぐ夜を最後にする（periodOf・periodStamp・nearestPeriodBoundary がこの並びに頼る）。
  * ダイナー・モーテル・NPC の予定（living.js・npcRoutine.js）は時間帯の値を見ない
  * （食事は periodStamp で時間帯ごとに1回と数えるだけ）。
  */
@@ -25,7 +26,7 @@ export const PERIODS = Object.freeze({
 });
 
 /**
- * 一日の中での時間帯の並び。朝を先頭、日をまたぐ夜を最後にする（periodOf・periodStamp が頼る）。
+ * 一日の中での時間帯の並び。朝を先頭、日をまたぐ夜を最後にする（periodOf・periodStamp・nearestPeriodBoundary が頼る）。
  * @type {readonly string[]}
  */
 const PERIOD_ORDER = Object.freeze([PERIODS.morning, PERIODS.noon, PERIODS.night]);
@@ -107,6 +108,77 @@ export function periodOf(clock) {
     if (starts[period] * HOUR_MS <= msOfDay) result = period;
   }
   return result;
+}
+
+/**
+ * ある時間帯の始まりの、一日の中の経過（ミリ秒）。
+ * @param {string} period PERIODS の値
+ * @returns {number} CLOCK.periodStartHours[period] × HOUR_MS
+ */
+function periodStartMs(period) {
+  return CLOCK.periodStartHours[period] * HOUR_MS;
+}
+
+/**
+ * 値を 0 以上 CLOCK.dayMs 未満に折り返す（日をまたぐ差の計算用）。
+ * @param {number} ms ミリ秒
+ * @returns {number} 0 以上 CLOCK.dayMs 未満
+ */
+function wrapDay(ms) {
+  return ((ms % CLOCK.dayMs) + CLOCK.dayMs) % CLOCK.dayMs;
+}
+
+/**
+ * いまの時刻にいちばん近い時間帯の区切り（ある時間帯 after の始まり）を返す。区切りの判定はここだけで行う（描画・シーンで数え直さない）。
+ * 区切りからのずれは (−CLOCK.dayMs / 2, CLOCK.dayMs / 2] に折り返して比べる（日をまたぐ区切りも近い方を選ぶ）。
+ * 同じ近さのときは、ずれが正（過ぎた区切り）の方を選ぶ。before は PERIOD_ORDER で after の1つ前（先頭なら最後）。
+ * PERIOD_ORDER が一日の中の時刻の順（朝が先頭、日をまたぐ夜が最後）であることに頼る。
+ * @param {Clock} clock 時刻
+ * @returns {{ before: string, after: string, offsetMs: number }} before・after は PERIODS の値。offsetMs は区切りからのずれ（区切りより前は負、ちょうどは 0、後は正。絶対値は CLOCK.dayMs / 2 以下）
+ */
+export function nearestPeriodBoundary(clock) {
+  const msOfDay = msOfDayOf(clock);
+  const half = CLOCK.dayMs / 2;
+  let bestIndex = 0;
+  let bestOffset = Infinity;
+  for (let i = 0; i < PERIOD_ORDER.length; i++) {
+    let offset = wrapDay(msOfDay - periodStartMs(PERIOD_ORDER[i]));
+    if (offset > half) offset -= CLOCK.dayMs;
+    const better =
+      Math.abs(offset) < Math.abs(bestOffset) ||
+      (Math.abs(offset) === Math.abs(bestOffset) && offset > bestOffset);
+    if (better) {
+      bestIndex = i;
+      bestOffset = offset;
+    }
+  }
+  const n = PERIOD_ORDER.length;
+  return {
+    before: PERIOD_ORDER[(bestIndex + n - 1) % n],
+    after: PERIOD_ORDER[bestIndex],
+    offsetMs: bestOffset,
+  };
+}
+
+/**
+ * いまから見て、その時間帯の直近の始まりからの経過を返す（日をまたぐ）。
+ * @param {Clock} clock 時刻
+ * @param {string} period PERIODS の値
+ * @returns {number} ミリ秒。0 以上 CLOCK.dayMs 未満（始まりちょうどは 0）
+ */
+export function msSincePeriodStart(clock, period) {
+  return wrapDay(msOfDayOf(clock) - periodStartMs(period));
+}
+
+/**
+ * 時間帯 from の始まりから、次に来る時間帯 to の始まりまでの長さを返す（日をまたぐ）。
+ * @param {string} from PERIODS の値
+ * @param {string} to PERIODS の値
+ * @returns {number} ミリ秒。0 より大きく CLOCK.dayMs 以下（同じ時間帯なら CLOCK.dayMs）
+ */
+export function msBetweenPeriodStarts(from, to) {
+  const d = wrapDay(periodStartMs(to) - periodStartMs(from));
+  return d === 0 ? CLOCK.dayMs : d;
 }
 
 /**
