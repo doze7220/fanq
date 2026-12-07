@@ -6,7 +6,7 @@ import { OFFER_PHASES, beginFight } from './coinExchange.js';
 import { createAutoBattle, advanceAutoBattle, runAutoBattle } from './battleAuto.js';
 import { settleFight } from './fightSettlement.js';
 import { nextSeed } from './rng.js';
-import { faceToward } from './people.js';
+import { stageFromTown, townFacingAt } from './townStage.js';
 
 /**
  * 画面に映る範囲（街のドット。画面の左上と大きさ）。ルールはカメラを知らず、シーンが作って stepTown に渡す。
@@ -23,6 +23,7 @@ import { faceToward } from './people.js';
  * @property {import('./coinExchange.js').Offer} offer fighting のオファー
  * @property {import('./town.js').TownPerson[]} people 戦っている二人（添字 0 が offer.from、1 が offer.to。auto の戦う人と同じ順）
  * @property {number} seed 戦闘の乱数の種（同じ材料で描画なしの戦闘を作り直せるように持つ）
+ * @property {import('./battleStage.js').BattleStage} stage 戦闘の舞台（街の地図と二人の街の位置から作ったもの。同じ材料で作り直せるように持つ）
  * @property {import('./battleAuto.js').AutoBattle} auto 少しずつ進める戦闘
  */
 
@@ -42,7 +43,9 @@ function isInView(view, person) {
  * 受けた NPC 同士のオファー（accepted で、プレイヤーが from にも to にもいないもの）からファイトを始める。
  * プレイヤーのいるオファーは扱わない（シーンが beginPlayerFight で取り出す）。オファーは先に集めてから1つずつ処理する
  * （処理の途中でオファーの配列が変わっても飛ばさない）。1つごとに beginFight で fighting にし、種を nextSeed(town.rng) で1つ引く。
- * 二人とも view に映っていれば、互いの側に向け、town.streetFights に進行中のファイトを足す。
+ * 舞台は二人の街の位置と地図から stageFromTown で作り（見せた側が first。同じ x なら見せた側が左）、街の位置は動かさない
+ * （並び直しも書き戻しもしない）。舞台を作るのに乱数は使わない。
+ * 二人とも view に映っていれば、向きを舞台の向き（townFacingAt）にし、town.streetFights に進行中のファイトを足す。
  * そうでなければ（view が null＝画面が無いものを含む）runAutoBattle でその場で決着させ、settleFight に渡す。
  * @param {import('./town.js').Town} town 街の状態（書き換える）
  * @param {ViewRect|null} view 画面に映る範囲。null は画面が無いもの（早回し・テスト）
@@ -58,12 +61,13 @@ export function startStreetFights(town, view) {
     const people = [offer.from, offer.to];
     const fighters = people.map((p) => ({ stats: p.stats, style: p.style, hp: p.hp }));
     const seed = nextSeed(town.rng);
+    const stage = stageFromTown(town.map, people[0], people[1]);
     if (isInView(view, people[0]) && isInView(view, people[1])) {
-      faceToward(people[0], people[1].x);
-      faceToward(people[1], people[0].x);
-      town.streetFights.push({ offer, people, seed, auto: createAutoBattle({ fighters, seed }) });
+      people[0].facing = townFacingAt(stage, 0);
+      people[1].facing = townFacingAt(stage, 1);
+      town.streetFights.push({ offer, people, seed, stage, auto: createAutoBattle({ fighters, seed, stage }) });
     } else {
-      settleFight(town, offer, people, runAutoBattle({ fighters, seed }));
+      settleFight(town, offer, people, runAutoBattle({ fighters, seed, stage }));
     }
   }
 }

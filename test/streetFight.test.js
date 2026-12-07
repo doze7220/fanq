@@ -1,6 +1,6 @@
 /**
  * 責務: 街の上の NPC 同士のファイト（js/rules/streetFight.js）が、見せ合い・画面の外のその場の決着・画面の中の進行と決着・
- * 決着の受け取り（コイン・書き戻し・暗転・順位・勝ち数と負け数）を正しく行うことを確かめる。
+ * 決着の受け取り（コイン・書き戻し・暗転・順位・勝ち数と負け数）・地図から作った舞台と向き（街の位置は動かさない）を正しく行うことを確かめる。
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +12,7 @@ import { AWAY_REASONS, isAway, knockOut } from '../js/rules/living.js';
 import { rankOf } from '../js/rules/ranking.js';
 import { runAutoBattle } from '../js/rules/battleAuto.js';
 import { startStreetFights, stepStreetFights, streetFighters } from '../js/rules/streetFight.js';
+import { stageFromTown, townFacingAt } from '../js/rules/townStage.js';
 
 /**
  * 歩く向きの入力なし。
@@ -133,7 +134,9 @@ test('startStreetFights: 画面の外（view が null・片方だけ映る）で
     to.hp = 1;
     const rankBefore = [rankOf(town.ranking, from.id), rankOf(town.ranking, to.id)];
     const coinsBefore = [from.coins, to.coins];
+    const spots = [from, to].map((p) => ({ x: p.x, y: p.y }));
     startStreetFights(town, view);
+    assert.deepEqual([from, to].map((p) => ({ x: p.x, y: p.y })), spots, '街の位置が動いた');
     assert.equal(town.streetFights.length, 0);
     assert.equal(town.exchange.offers.length, 0);
     assert.equal(to.hp <= 0, true, '見せられた側が倒れていない');
@@ -176,15 +179,18 @@ test('画面の中（二人とも映っている）では進行中のファイ�
   const { from, to, offer } = addAccepted(town, 1, 2);
   const material = materialOf([from, to]);
   const coinsBefore = [from.coins, to.coins];
+  const spots = [from, to].map((p) => ({ x: p.x, y: p.y }));
   startStreetFights(town, WHOLE_VIEW);
+  assert.deepEqual([from, to].map((p) => ({ x: p.x, y: p.y })), spots, '街の位置が動いた');
   assert.equal(town.streetFights.length, 1);
   assert.equal(offer.phase, OFFER_PHASES.fighting);
   assert.equal(isEngaged(town.exchange, from), true);
-  assert.equal(from.facing, 'right');
-  assert.equal(to.facing, 'left');
   const fight = town.streetFights[0];
   assert.deepEqual(fight.people, [from, to]);
-  const expected = runAutoBattle({ fighters: material, seed: fight.seed });
+  assert.deepEqual(fight.stage, stageFromTown(town.map, from, to));
+  assert.equal(from.facing, townFacingAt(fight.stage, 0));
+  assert.equal(to.facing, townFacingAt(fight.stage, 1));
+  const expected = runAutoBattle({ fighters: material, seed: fight.seed, stage: fight.stage });
   const readout = streetFighters(town);
   assert.equal(readout.length, 2);
   assert.equal(readout[0].person, from);
