@@ -1,7 +1,7 @@
 /**
  * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・結果の受け取り。
  * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js、
- * ランキングは ranking.js、NPC の名前は npcNames.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js に任せる。
+ * ランキングは ranking.js、NPC の名前は npcNames.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js、舞台と決着の後の街の位置は townStage.js に任せる。
  */
 import { COIN, NPC, PERSON } from '../tuning.js';
 import { createRng, nextSeed } from './rng.js';
@@ -35,6 +35,7 @@ import { stepStreetFights, startStreetFights } from './streetFight.js';
 import { rollNpcNames } from './npcNames.js';
 import { createRanking } from './ranking.js';
 import { settleFight } from './fightSettlement.js';
+import { stageFromTown, placeAfterFight } from './townStage.js';
 
 /**
  * 街の人（プレイヤーか NPC）。Person に戦う人の項目を足したもの（coinExchange.js の Fighter の形を満たす）。
@@ -52,10 +53,10 @@ import { settleFight } from './fightSettlement.js';
  */
 
 /**
- * 戦闘の材料（BattleScene に渡す形）と相手。プレイヤーが左（添字 0）、相手が右（添字 1）。
+ * 戦闘の材料（BattleScene に渡す形）と相手。プレイヤーが添字 0、相手が添字 1（どちらが左に立つかは setup.stage.startXs で決まる）。
  * @typedef {object} TownFight
  * @property {TownPerson} opponent 戦う相手
- * @property {{ fighters: { stats: object, hp: number }[], looks: number[], npcStyle: object, seed: number }} setup 戦闘の材料
+ * @property {{ fighters: { stats: object, hp: number }[], looks: number[], npcStyle: object, seed: number, stage: import('./battleStage.js').BattleStage }} setup 戦闘の材料（stage は街の地図から作った舞台。startXs の添字はプレイヤーが 0）
  */
 
 /**
@@ -70,6 +71,7 @@ import { settleFight } from './fightSettlement.js';
  * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown だけ）
  * @property {import('./ranking.js').Ranking} ranking ランキング（変えるのは ranking.js の recordFight だけ。呼ぶのは settleFight だけ）
  * @property {import('./streetFight.js').StreetFight[]} streetFights 進行中の画面の中の NPC 同士のファイト（進めるのは streetFight.js だけ）
+ * @property {import('./battleStage.js').BattleStage|null} playerStage プレイヤーの戦闘の舞台（beginPlayerFight が作って入れ、endPlayerFight が書き戻しに使って null に戻す。戦闘が無い間は null）
  */
 
 /**
@@ -127,6 +129,7 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
     clock: createClock(),
     ranking,
     streetFights: [],
+    playerStage: null,
   };
 }
 
@@ -237,7 +240,9 @@ export function playerRefuseCoin(town) {
 }
 
 /**
- * 戦闘の材料を取り出す。accepted でプレイヤーのいるオファーを fighting にして一度だけ返す（二度目は null）。プレイヤーが添字 0（左）。
+ * 戦闘の材料を取り出す。accepted でプレイヤーのいるオファーを fighting にして一度だけ返す（二度目は null）。プレイヤーが添字 0。
+ * 舞台は stageFromTown で二人の街の位置と地図から作り（プレイヤーが first）、town.playerStage に覚え、setup.stage に入れる。街の位置はここでは動かさない。
+ * 乱数は戦闘の種 nextSeed を1回引くだけ（舞台を作るのに乱数を使わない）。
  * @param {Town} town 街の状態（書き換える）
  * @returns {TownFight|null} 戦闘の材料と相手。戦うオファーが無ければ null
  */
@@ -250,6 +255,8 @@ export function beginPlayerFight(town) {
   beginFight(ex, offer);
   const player = town.player;
   const opponent = offer.from === player ? offer.to : offer.from;
+  const stage = stageFromTown(town.map, player, opponent);
+  town.playerStage = stage;
   return {
     opponent,
     setup: {
@@ -260,16 +267,21 @@ export function beginPlayerFight(town) {
       looks: [player.look, opponent.look],
       npcStyle: opponent.style,
       seed: nextSeed(town.rng),
+      stage,
     },
   };
 }
 
 /**
  * プレイヤーの戦闘の結果を街のルールに渡す。プレイヤーの戦闘の結果を渡すのはここだけ。
- * プレイヤーのいる fighting のオファーと相手を探し、決着の受け取り（fightSettlement.js の settleFight）を呼ぶだけ
- * （コイン・書き戻し・暗転・順位と勝ち数・負け数は settleFight が行う）。
+ * プレイヤーのいる fighting のオファーと相手を探し、二人の街の位置を戦闘の終わりの位置へ書き戻し（townStage.js の placeAfterFight）、
+ * 決着の受け取り（fightSettlement.js の settleFight）を呼ぶ（コイン・HP の書き戻し・暗転・順位と勝ち数・負け数は settleFight が行う）。
+ * 書き戻しを settleFight より先にする理由：HP 0 の暗転（knockOut）が「いなくなった位置」を覚えるので、
+ * 先に書き戻しておけば、暗転のときも書き戻した位置（立てる所）から戻る。
+ * 呼ぶのは beginPlayerFight の後だけ（town.playerStage が null なら Error）。呼んだ後、town.playerStage は null に戻る。
  * @param {Town} town 街の状態（書き換える）
- * @param {{ winner: 0|1|null, fighters: { hp: number }[] }} outcome 戦闘の結果（winner 0 がプレイヤー、1 が相手、null は引き分け）
+ * @param {{ winner: 0|1|null, fighters: { hp: number, x: number }[] }} outcome 戦闘の結果（winner 0 がプレイヤー、1 が相手、null は引き分け。
+ *   fighters の添字 0 がプレイヤー、x は終わりの足元の x（戦闘の画面のドット））
  * @returns {void}
  */
 export function endPlayerFight(town, outcome) {
@@ -278,6 +290,12 @@ export function endPlayerFight(town, outcome) {
     (o) => o.phase === OFFER_PHASES.fighting && (o.from === town.player || o.to === town.player),
   );
   if (!offer) return;
+  if (town.playerStage === null) {
+    throw new Error('endPlayerFight: beginPlayerFight を通っていない（playerStage が null）');
+  }
   const opponent = offer.from === town.player ? offer.to : offer.from;
-  settleFight(town, offer, [town.player, opponent], outcome);
+  const people = [town.player, opponent];
+  placeAfterFight(town.map, people, town.playerStage, [outcome.fighters[0].x, outcome.fighters[1].x]);
+  town.playerStage = null;
+  settleFight(town, offer, people, outcome);
 }

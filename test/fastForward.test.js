@@ -168,8 +168,8 @@ test('暗転: HP が0になると、早回しでちょうど24時間後にモー
   endPlayerFight(town, {
     winner: null,
     fighters: [
-      { hp: 0 },
-      { hp: npc.hp },
+      { hp: 0, x: fight.setup.stage.startXs[0] },
+      { hp: npc.hp, x: fight.setup.stage.startXs[1] },
     ],
   });
   assert.equal(town.player.away.reason, AWAY_REASONS.knockout);

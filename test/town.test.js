@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { CLOCK, COIN, LIVING, NPC, PERSON } from '../js/tuning.js';
 import { TOWN_MAP, parseTownMap } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
+import { stageToTown } from '../js/rules/townStage.js';
+import { footRange } from '../js/rules/battleStage.js';
 import { playerStats } from '../js/rules/fighterStats.js';
 import { OFFER_PHASES, askedBy, showCoin } from '../js/rules/coinExchange.js';
 import { PERIODS, HOUR_MS, clockReading, periodOf, hoursToMs, nextMorningMs } from '../js/rules/clock.js';
@@ -139,6 +141,43 @@ function townInFight() {
 }
 
 /**
+ * endPlayerFight に渡す結果の fighters を作る（終わりの x は舞台の始まりの立ち位置のまま）。
+ * @param {{ setup: { stage: { startXs: number[] } } }} fight beginPlayerFight の結果
+ * @param {number[]} hps 二人の残りの HP（添字 0 がプレイヤー）
+ * @returns {{ hp: number, x: number }[]} 結果の fighters
+ */
+function endFighters(fight, hps) {
+  const xs = fight.setup.stage.startXs;
+  return [
+    { hp: hps[0], x: xs[0] },
+    { hp: hps[1], x: xs[1] },
+  ];
+}
+
+/**
+ * endPlayerFight に渡す結果の fighters を作る。終わりの x は始まりの立ち位置から数ドット離れた方へずらす（左の人は左へ、右の人は右へ）。
+ * ずらした x が footRange の中に入ることも確かめる（書き戻しが戦闘の前の位置と区別できるようにするため）。
+ * @param {{ setup: { stage: { startXs: number[], left: number, right: number } } }} fight beginPlayerFight の結果
+ * @param {number[]} hps 二人の残りの HP（添字 0 がプレイヤー）
+ * @returns {{ hp: number, x: number }[]} 結果の fighters
+ */
+function movedFighters(fight, hps) {
+  const stage = fight.setup.stage;
+  const xs = stage.startXs;
+  const shift = 4;
+  const leftIndex = xs[0] <= xs[1] ? 0 : 1;
+  const ends = xs.slice();
+  ends[leftIndex] -= shift;
+  ends[1 - leftIndex] += shift;
+  const range = footRange(stage);
+  for (const x of ends) assert.ok(x >= range.min && x <= range.max, `終わりの x ${x} が範囲の中`);
+  return [
+    { hp: hps[0], x: ends[0] },
+    { hp: hps[1], x: ends[1] },
+  ];
+}
+
+/**
  * 街の中のオファーの並びを (from の id, to の id, phase) の配列にする。
  * @param {object} town 街の状態
  * @returns {Array<[number, number, string]>} オファーの並び
@@ -196,13 +235,14 @@ test('endPlayerFight: winner 0 でプレイヤー +1・NPC −1、1 で逆、nul
     [null, 0, 0],
   ];
   for (const [winner, playerDelta, npcDelta] of cases) {
-    const { town, npc } = townInFight();
+    const { town, npc, fight } = townInFight();
+    const xs = fight.setup.stage.startXs;
     endPlayerFight(town, {
       winner,
       reason: 'ko',
       fighters: [
-        { hp: 1, stamina: 2 },
-        { hp: 3, stamina: 4 },
+        { hp: 1, stamina: 2, x: xs[0] },
+        { hp: 3, stamina: 4, x: xs[1] },
       ],
     });
     assert.equal(town.player.coins, COIN.startCoins + playerDelta, `winner ${winner}`);
@@ -232,15 +272,15 @@ test('createTown: town.ranking の最初の順位はプレイヤーが最下位�
 });
 
 test('endPlayerFight: 順位と勝ち数・負け数が動く（プレイヤーが勝てば相手の順位に上がり、引き分けは動かない）', () => {
-  const { town, npc } = townInFight();
+  const { town, npc, fight } = townInFight();
   const npcRank = rankOf(town.ranking, npc.id);
-  endPlayerFight(town, { winner: 0, reason: 'ko', fighters: [{ hp: 5 }, { hp: 5 }] });
+  endPlayerFight(town, { winner: 0, reason: 'ko', fighters: endFighters(fight, [5, 5]) });
   assert.equal(rankOf(town.ranking, town.player.id), npcRank);
   assert.deepEqual(town.ranking.records[town.player.id], { wins: 1, losses: 0 });
   assert.deepEqual(town.ranking.records[npc.id], { wins: 0, losses: 1 });
   const draw = townInFight();
   const before = draw.town.ranking.order.slice();
-  endPlayerFight(draw.town, { winner: null, reason: 'time', fighters: [{ hp: 5 }, { hp: 5 }] });
+  endPlayerFight(draw.town, { winner: null, reason: 'time', fighters: endFighters(draw.fight, [5, 5]) });
   assert.deepEqual(draw.town.ranking.order, before);
   assert.deepEqual(draw.town.ranking.records[draw.town.player.id], { wins: 0, losses: 0 });
 });
@@ -349,13 +389,10 @@ test('endPlayerFight: HP が0の側（プレイヤー・相手・両方）だけ
     { hps: [1, 1], away: [false, false] },
   ];
   for (const { hps, away } of cases) {
-    const { town, npc } = townInFight();
+    const { town, npc, fight } = townInFight();
     endPlayerFight(town, {
       winner: hps[0] === 0 ? 1 : 0,
-      fighters: [
-        { hp: hps[0] },
-        { hp: hps[1] },
-      ],
+      fighters: endFighters(fight, hps),
     });
     assert.deepEqual([isAway(town.player), isAway(npc)], away, `hps ${hps}`);
     const people = [town.player, npc];
@@ -369,16 +406,51 @@ test('endPlayerFight: HP が0の側（プレイヤー・相手・両方）だけ
 });
 
 test('書き戻した HP は stepTown で回復しない', () => {
-  const { town, npc } = townInFight();
+  const { town, npc, fight } = townInFight();
   endPlayerFight(town, {
     winner: 0,
-    fighters: [
-      { hp: 3 },
-      { hp: 4 },
-    ],
+    fighters: endFighters(fight, [3, 4]),
   });
   for (let i = 0; i < 10; i += 1) stepTown(town, NONE, DT);
   assert.deepEqual([town.player.hp, npc.hp], [3, 4]);
+});
+
+test('beginPlayerFight: setup.stage が town.playerStage と同じで、街の位置は動かない。endPlayerFight で二人の街の位置が戦闘の終わりの位置になり playerStage が null に戻る', () => {
+  const town = townWithNeighbor();
+  const npc = town.people[1];
+  playerPresentCoin(town);
+  const ticks = Math.ceil(COIN.decideMs / DT) + 1;
+  for (let i = 0; i < ticks; i += 1) stepTown(town, NONE, DT);
+  assert.equal(town.playerStage, null);
+  const before = positions(town);
+  const fight = beginPlayerFight(town);
+  assert.equal(fight.setup.stage, town.playerStage);
+  assert.deepEqual(positions(town), before);
+  const stage = fight.setup.stage;
+  const fighters = movedFighters(fight, [5, 5]);
+  const expected = fighters.map((f) => stageToTown(stage, f.x));
+  assert.notDeepEqual(expected.map((e) => e.x), before.slice(0, 2).map((p) => p[0]));
+  endPlayerFight(town, { winner: 0, fighters });
+  assert.equal(town.playerStage, null);
+  assert.deepEqual([town.player.x, town.player.y], [expected[0].x, expected[0].y]);
+  assert.deepEqual([npc.x, npc.y], [expected[1].x, expected[1].y]);
+});
+
+test('endPlayerFight: beginPlayerFight を通っていない（playerStage が null）と Error', () => {
+  const { town, fight } = townInFight();
+  town.playerStage = null;
+  assert.throws(() => endPlayerFight(town, { winner: 0, fighters: endFighters(fight, [5, 5]) }), /playerStage/);
+});
+
+test('endPlayerFight: HP 0 の暗転で、いなくなった位置（away.x・away.y）が書き戻した位置になる', () => {
+  const { town, fight } = townInFight();
+  const stage = fight.setup.stage;
+  const fighters = movedFighters(fight, [0, 5]);
+  const expected = stageToTown(stage, fighters[0].x);
+  assert.notEqual(expected.x, town.player.x);
+  endPlayerFight(town, { winner: 1, fighters });
+  assert.equal(isAway(town.player), true);
+  assert.deepEqual([town.player.away.x, town.player.away.y], [expected.x, expected.y]);
 });
 
 /**
