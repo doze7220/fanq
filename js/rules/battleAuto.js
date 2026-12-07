@@ -39,6 +39,7 @@ export function createAutoBattle({ fighters, seed, stage, stepMs = BATTLE.simSte
 
 /**
  * 1刻み（stepMs）だけ進める。二人の npcBattleInput（0 → 1）を stepBattle に渡す。このファイルの中だけで使う。
+ * 頭には自分・相手・舞台（battle.stage。プレイヤーとの戦闘のシーンと同じ形）・刻みを渡す。
  * プレイヤーの操作と同じ BattleInput の形（そのティックの前後の歩き move とパンチの種類 punch）を渡すので、シーンの戦闘と同じルールが動く。
  * @param {AutoBattle} auto 戦闘（書き換わる）
  * @returns {boolean} この刻みで決着したら true
@@ -46,8 +47,8 @@ export function createAutoBattle({ fighters, seed, stage, stepMs = BATTLE.simSte
 function stepOnce(auto) {
   const { battle, brains, stepMs } = auto;
   const inputs = [
-    npcBattleInput(brains[0], battle.fighters[0], battle.fighters[1], stepMs),
-    npcBattleInput(brains[1], battle.fighters[1], battle.fighters[0], stepMs),
+    npcBattleInput(brains[0], battle.fighters[0], battle.fighters[1], battle.stage, stepMs),
+    npcBattleInput(brains[1], battle.fighters[1], battle.fighters[0], battle.stage, stepMs),
   ];
   return stepBattle(battle, inputs, stepMs);
 }

@@ -69,6 +69,7 @@ export class BattleScene extends Scene {
    * プレイヤーのキーと NPC の戦い方をそのティックの入力にして、戦闘を1ティック進める。決着したティックに結果を渡す。
    * 歩きは左右キーの押している状態を forwardFromScreen で前後にし、パンチは takePunch が渡す
    * （1フレームに複数のティックが回るときは最初のティックに渡す）。パンチを出せるかはルールが決める。
+   * NPC の頭には、自分・相手・舞台（this.battle.stage）・dt を渡す（描画なしの戦闘と同じ形。判断はシーンでは持たない）。
    * @param {number} dt 経過時間（ミリ秒）
    * @returns {void}
    */
@@ -78,7 +79,7 @@ export class BattleScene extends Scene {
     const screenX = moveInput((code) => Engine.isKeyDown(code)).x;
     const inputs = [
       { move: forwardFromScreen(player, screenX), punch: this.takePunch() },
-      npcBattleInput(this.npcBrain, npc, player, dt),
+      npcBattleInput(this.npcBrain, npc, player, this.battle.stage, dt),
     ];
     if (stepBattle(this.battle, inputs, dt)) this.onResult(battleOutcome(this.battle));
   }

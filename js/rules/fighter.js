@@ -8,12 +8,15 @@
  *    setAction（パンチの種類を残すか）、finishWalk（歩きで替わるか）。
  *  - js/rules/battleHit.js の resolveHit・isGuarding（受けたときにどうなるか）。
  *  - js/view/fighterView.js の動きから絵への表（と絵が新しければ FIGHTER_POSE_KEYS・js/view/personArt.js・js/scenes/poseGalleryScene.js）。
+ *  - js/rules/npcSight.js の見た目（SEEN_LOOKS・seenLookOf、見間違いの表 MISREADS、したことの数え方 learnDeed）。
+ *  - js/rules/npcFighting.js の反応（その動きを見たときに返すか）。
  *
  * 【パンチ（PUNCH_KINDS）を1つ足すときの書き足す所】
  *  - js/tuning.js の PUNCH（各項目と数値の関係）。
  *  - js/rules/fighter.js の PUNCH_KINDS。
  *  - js/keymap.js の BATTLE_KEYS・battlePunchKey。
- *  - js/rules/npcFighting.js のパンチの選び方（と NpcStyle・NPC_STYLE の項目）。
+ *  - js/rules/npcSight.js の見た目（出の見分け seenLookOf の extend）・届く帯（REACH_BANDS・reachBand）・したことの数え方（learnDeed）。
+ *  - js/rules/npcFighting.js の手の選び方（choosePunch・帯の絞り・読みで返す手）と NpcStyle・NPC_STYLE の項目。
  *  - js/view/fighterView.js のパンチから絵への表・FIGHTER_POSE_KEYS、js/view/personArt.js の PERSON_POSES、js/scenes/poseGalleryScene.js の並び。
  */
 import { BATTLE, PUNCH } from '../tuning.js';
