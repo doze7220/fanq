@@ -25,7 +25,7 @@ export class BattleScene extends Scene {
    * @param {number} setup.seed NPC の戦い方の乱数の種
    * @param {function(import('../rules/battle.js').BattleOutcome): void} [setup.onResult] 結果の受け取り先。決着したティックに1回呼ぶ（update の中なので、受け取り先でシーンの操作をしてよい）。街から入ったときは街のシーンが渡す
    * @param {function(number): void} [setup.onTick] ティックの経過時間の受け取り先。stepBattle を呼ぶティックごとに、その前に1回 dt を渡す（決着したティックも含む。決着した後のティックでは呼ばない）。街から入ったときは街のシーンが渡す（街の時刻を進める）。渡さないとき（開発用の起動方法）は何もしない
-   * @param {function(CanvasRenderingContext2D): void} [setup.drawBackdrop] 背景の描き方。街から入ったときは街のシーンがズームのつなぎの描き方（街並みの背景）を渡す。渡さないとき（開発用の起動方法）は単色の背景（drawBattleBackdrop）
+   * @param {function(CanvasRenderingContext2D): void} [setup.drawBackdrop] 背景の描き方。街から入ったときは街のシーンがズームのつなぎの描き方（街並みの背景）を渡す。渡さないときは単色の空と床（drawBattleBackdrop）。開発用の起動方法は DevBattleScene が決まった時刻の空を描く背景を渡す
    * @param {?function(CanvasRenderingContext2D): void} [setup.drawOverlay] 二人の後・表示の前に重ねる描き方（時間帯の色合いなど）。渡さないときは重ねるものは無し
    */
   constructor({ fighters, stage, looks, npcStyle, seed, onResult = () => {}, onTick = () => {}, drawBackdrop = drawBattleBackdrop, drawOverlay = null }) {

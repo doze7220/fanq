@@ -1,10 +1,14 @@
 /**
  * 責務: 開発用の起動方法の戦闘。相手の NPC のステータスと戦い方をその場で乱数から作って戦闘のシーンを始め、
- * 決着の後の再戦のキーで新しい相手の戦闘に替える。戦績（js/rules/battleRecord.js）の参照を持ち、決着を足して次の試合に渡し、描く。
+ * 決着の後の再戦のキーで新しい相手の戦闘に替える。戦績の参照を持ち、決着を足して次の試合に渡し、描く。
+ * 背景は決まった時刻（SKY.devBattleHour）の空を描くものを渡す。
  */
 import { Engine } from 'oz';
 import { DEBUG_KEYS } from '../keymap.js';
 import { LAYERS } from '../names.js';
+import { SKY } from '../tuning.js';
+import { createClock } from '../rules/clock.js';
+import { skyReading } from '../rules/daySky.js';
 import { createRng, randomSeed } from '../rules/rng.js';
 import { playerStats, rollNpcStats } from '../rules/fighterStats.js';
 import { rollNpcStyle } from '../rules/npcFighting.js';
@@ -12,27 +16,52 @@ import { createBattleRecord, addBattleResult, battleRecordSummary } from '../rul
 import { PERSON_LOOKS } from '../view/personLooks.js';
 import { drawRetryHint } from '../view/battleHud.js';
 import { drawBattleRecord } from '../view/battleRecordView.js';
+import { drawBattleBackdrop } from '../view/battleBackdrop.js';
+import { SkyPainter } from '../view/skyView.js';
 import { BattleScene } from './battleScene.js';
 
-/** 開発用の戦闘のシーン。プレイヤーと、乱数で作った NPC 1人の戦いで、決着の後に再戦できる。 */
+/** 開発用の戦闘のシーン。プレイヤーと、乱数で作った NPC 1人の戦いで、決着の後に再戦できる。背景は決まった時刻（SKY.devBattleHour）の空を描く。 */
 export class DevBattleScene extends BattleScene {
   /**
    * 相手の NPC のステータス・戦い方・見た目を乱数から作って戦闘のシーンを始める（`Engine` は使わない）。
    * 見た目の番号は NPC の色の組（1 〜 PERSON_LOOKS.length - 1。組 0 はプレイヤー専用）から選ぶ。
    * 決着したティックに結果を戦績へ足す（戦績の数を変えるのは addBattleResult だけ）。
+   * 背景は決まった時刻（SKY.devBattleHour）の空を、作る時に1回だけ求めた読みで描く（時刻は進まない）。
+   * 背景の矢印関数の中の this.skyPainter は描くとき（init の後）に読むので、super の前に作ってよい。
    * @param {import('../rules/battleRecord.js').BattleRecord} [record] 戦績の参照。省略は 0 から数える新しい戦績
    */
   constructor(record = createBattleRecord()) {
     const rng = createRng(randomSeed());
+    const sky = skyReading(createClock(SKY.devBattleHour));
     super({
       fighters: [{ stats: playerStats() }, { stats: rollNpcStats(rng) }],
       looks: [0, 1 + rng.int(PERSON_LOOKS.length - 1)],
       npcStyle: rollNpcStyle(rng),
       seed: randomSeed(),
       onResult: (outcome) => addBattleResult(record, outcome.winner),
+      drawBackdrop: (ctx) => drawBattleBackdrop(ctx, (c, floorY) => this.skyPainter.draw(c, sky, { horizonY: floorY, untilY: floorY })),
     });
     /** @type {import('../rules/battleRecord.js').BattleRecord} 戦績（再戦の次のシーンに同じ参照を渡す） */
     this.record = record;
+  }
+
+  /**
+   * 親の init の後に、空の描き方（焼き付けを持つ）を作る。親の init を先に呼ぶ（ENGINE_API の作れる時期の決まり）。
+   * @returns {void}
+   */
+  init() {
+    super.init();
+    /** @type {SkyPainter} 空の描き方（init で作り destroy で手放す） */
+    this.skyPainter = new SkyPainter();
+  }
+
+  /**
+   * 親の destroy の後に、空の描き方の焼き付けを手放す。親の destroy を先に呼ぶ。
+   * @returns {void}
+   */
+  destroy() {
+    super.destroy();
+    this.skyPainter.dispose();
   }
 
   /**
