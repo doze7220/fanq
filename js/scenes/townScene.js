@@ -27,6 +27,7 @@ import { cameraOrigin } from '../view/camera.js';
 import { drawInDepthOrder } from '../view/depthOrder.js';
 import { TownPainter } from '../view/townView.js';
 import { PersonPainter } from '../view/personView.js';
+import { SkyPainter } from '../view/skyView.js';
 import { CoinMarkPainter } from '../view/coinMarkView.js';
 import { drawDayTint } from '../view/dayTint.js';
 import { drawStreetFighter } from '../view/streetFightView.js';
@@ -48,7 +49,7 @@ const BACKDROP_COLOR = '#000';
  */
 export class TownScene extends Scene {
   /**
-   * 街の状態と、街・人・頭上の印・1位の表示（TopRankBanner）の描画の部品を作る（焼き付けは Engine.start の後のここで作る）。
+   * 街の状態と、街・人・頭上の印・1位の表示（TopRankBanner）・空（SkyPainter。戦闘とズームの背景に使う。街の画面には描かない）の描画の部品を作る（焼き付けは Engine.start の後のここで作る）。
    * @returns {void}
    */
   init() {
@@ -59,6 +60,7 @@ export class TownScene extends Scene {
       ['idle', 'walk'],
     );
     this.coinMarkPainter = new CoinMarkPainter();
+    this.skyPainter = new SkyPainter();
     this.topRankBanner = new TopRankBanner(this.playerRank());
   }
 
@@ -96,6 +98,7 @@ export class TownScene extends Scene {
    * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
    * 進めた後に1位の表示の部品へ今の順位を渡す。
    * 戦闘の間は、戦闘のシーンがティックごとに渡す経過時間で街の時刻だけを進める（住民は動かさない）。
+   * 戦闘の背景の空と時間帯の色合いは、ズームのつなぎが描くたびにその時刻から求める（空の描き方 skyPainter を借りて渡す）。
    * 呼ぶ場所は update の中だけ（シーンの操作を含むため）。
    * @param {number} dt 経過時間（ミリ秒）
    * @returns {void}
@@ -118,6 +121,7 @@ export class TownScene extends Scene {
         camera: this.cameraPosition(),
         townPainter: this.townPainter,
         personPainter: this.personPainter,
+        skyPainter: this.skyPainter,
       });
       zoomToBattle(
         link,
@@ -217,10 +221,11 @@ export class TownScene extends Scene {
   }
 
   /**
-   * 描画の部品の焼き付けを手放す。
+   * 描画の部品（街・人・頭上の印・空）の焼き付けを手放す。
    * @returns {void}
    */
   destroy() {
+    this.skyPainter.dispose();
     this.coinMarkPainter.dispose();
     this.personPainter.dispose();
     this.townPainter.dispose();

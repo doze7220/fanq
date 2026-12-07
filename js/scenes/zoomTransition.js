@@ -8,15 +8,16 @@ import { TRANSITION } from '../tuning.js';
 import { LAYERS } from '../names.js';
 import { isAway } from '../rules/living.js';
 import { periodOf } from '../rules/clock.js';
+import { skyReading } from '../rules/daySky.js';
 import { stageToTown, townFacingAt } from '../rules/townStage.js';
-import { lerpLineUp, zoomTimeline, zoomFrame } from '../view/zoomProjection.js';
+import { lerpLineUp, zoomTimeline, zoomFrame, farEdgeScreenY } from '../view/zoomProjection.js';
 import { drawZoomedTown } from '../view/zoomView.js';
 import { drawDayTint } from '../view/dayTint.js';
 
 /**
  * ズームのつなぎ（見せ方だけの状態）。ルールの状態は書き換えず、舞台・二人の位置・向き・見た目の写し、街の人の状態への参照（others。読むだけ）、借りた描画の部品を持つ。
- * 借りた描画の部品（townPainter・personPainter）は街のシーンが持ち、つなぎは手放さない。街のシーンがスタックに残っている間だけ使う。
- * つなぎと戦闘の間、街の人は止まっているので others は作るときに1回だけ求める。period も作るときに1回だけ求め、戦闘の間に街の時刻が進んでも変えない（戦闘の背景の色合いと戻りのズームは入ったときの時間帯の色のまま）。
+ * 借りた描画の部品（townPainter・personPainter・skyPainter）は街のシーンが持ち、つなぎは手放さない。街のシーンがスタックに残っている間だけ使う。
+ * つなぎと戦闘の間、街の人は止まっているので others は作るときに1回だけ求める。時間帯の色合いと空は描くたびに clock から求める（戦闘の間に街の時刻が進むと、その場で変わる。ズームと決着を見せる間は時刻が進まないので変わらない）。
  * @typedef {object} ZoomLink
  * @property {import('../view/townView.js').TownPainter} townPainter 街の描き方（街のシーンのもの）
  * @property {import('../view/personView.js').PersonPainter} personPainter 人の描き方（街のシーンのもの）
@@ -29,14 +30,17 @@ import { drawDayTint } from '../view/dayTint.js';
  * @property {{ x: number, y: number }} opponent 街の相手への参照（読むだけ。同上）
  * @property {{ player: number, opponent: number }} looks 二人の見た目の番号の写し
  * @property {{ x: number, y: number, facing: string, moving: boolean, walked: number, look: number }[]} others 二人と、いない人を除いた人。街の人の状態への参照（読むだけ。つなぎの間は街が止まっている。作るときに1回だけ求める）
- * @property {string} period 時間帯（periodOf(town.clock)。作るときに1回だけ求め、戦闘の間に街の時刻が進んでも変えない）
+ * @property {{ ms: number }} clock 街の時刻への参照（読むだけ。差し替えられず ms だけが進む。空と時間帯の色合いを描くたびにここから求める）
+ * @property {import('../view/skyView.js').SkyPainter} skyPainter 空の描き方（街のシーンのもの）
+ * @property {number} skyHorizonY 空の絵の地平（論理座標のピクセル。farEdgeScreenY(endFrame)。作るときに1回だけ求める。入る・戻るのどちらでも同じ）
+ * @property {function(CanvasRenderingContext2D, number): void} drawSky 空を描く（第2引数は描く下端 untilY。描くたびにいまの時刻から空を求める）
  * @property {import('../view/zoomProjection.js').ZoomFrame} endFrame ズームの終わり（t = 1）の1コマ
- * @property {function(CanvasRenderingContext2D): void} drawBackdrop 戦闘の背景（ズームの終わりの1コマを二人を除いて描く）
- * @property {function(CanvasRenderingContext2D): void} drawOverlay 戦闘の二人の後に重ねるもの（時間帯の色合い）
+ * @property {function(CanvasRenderingContext2D): void} drawBackdrop 戦闘の背景（ズームの終わりの1コマを二人を除いて、描くたびにいまの時刻の空で描く）
+ * @property {function(CanvasRenderingContext2D): void} drawOverlay 戦闘の二人の後に重ねるもの（描くたびにいまの時刻から求めた時間帯の色合い）
  */
 
 /**
- * ズームのつなぎを作る。街のルールの状態は読むだけで書き換えない（二人の位置・見た目は写し、others・period は1回だけ求める）。
+ * ズームのつなぎを作る。街のルールの状態は読むだけで書き換えない（二人の位置・見た目は写し、others は1回だけ求める）。
  * 呼ぶのは、街のシーンが戦闘へつなぐとき（二人がコインを出した瞬間）。
  * @param {object} args 作るための値
  * @param {object} args.town 街の状態（player・people・clock を読む）
@@ -45,9 +49,10 @@ import { drawDayTint } from '../view/dayTint.js';
  * @param {{ x: number, y: number }} args.camera いまの街の画面のカメラの位置
  * @param {import('../view/townView.js').TownPainter} args.townPainter 街のシーンの街の描き方
  * @param {import('../view/personView.js').PersonPainter} args.personPainter 街のシーンの人の描き方
+ * @param {import('../view/skyView.js').SkyPainter} args.skyPainter 街のシーンの空の描き方
  * @returns {ZoomLink} ズームのつなぎ
  */
-export function createZoomLink({ town, opponent, stage, camera, townPainter, personPainter }) {
+export function createZoomLink({ town, opponent, stage, camera, townPainter, personPainter, skyPainter }) {
   const { player } = town;
   const start = {
     player: { x: player.x, y: player.y },
@@ -59,8 +64,12 @@ export function createZoomLink({ town, opponent, stage, camera, townPainter, per
   };
   const facings = { player: townFacingAt(stage, 0), opponent: townFacingAt(stage, 1) };
   const others = town.people.filter((person) => person !== player && person !== opponent && !isAway(person));
-  const period = periodOf(town.clock);
+  const { clock } = town;
   const endFrame = zoomFrame({ camera, origin: stage.townOrigin, t: 1 });
+  const skyHorizonY = farEdgeScreenY(endFrame);
+  const drawSky = (ctx, untilY) => {
+    skyPainter.draw(ctx, skyReading(clock), { horizonY: skyHorizonY, untilY });
+  };
   return {
     townPainter,
     personPainter,
@@ -73,13 +82,16 @@ export function createZoomLink({ town, opponent, stage, camera, townPainter, per
     opponent,
     looks: { player: player.look, opponent: opponent.look },
     others,
-    period,
+    clock,
+    skyPainter,
+    skyHorizonY,
+    drawSky,
     endFrame,
     drawBackdrop: (ctx) => {
-      drawZoomedTown(ctx, { frame: endFrame, townPainter, personPainter, people: others, pair: [] });
+      drawZoomedTown(ctx, { frame: endFrame, townPainter, personPainter, people: others, pair: [], drawSky });
     },
     drawOverlay: (ctx) => {
-      drawDayTint(ctx, period);
+      drawDayTint(ctx, periodOf(clock));
     },
   };
 }
@@ -120,7 +132,7 @@ class ZoomScene extends Scene {
   }
 
   /**
-   * 経過時間から並び直しの位置とズームの値を求め、ズームの1コマ → 時間帯の色合いの順に描く。主レイヤーだけに描き、状態は変えない。
+   * 経過時間から並び直しの位置とズームの値を求め、ズームの1コマ（地図の奥の端より上は、描くたびにいまの時刻から求めた空）→ 時間帯の色合い（描くたびに periodOf(link.clock)）の順に描く。主レイヤーだけに描き、状態は変えない。
    * 入るとき：並び直しの間（0 < lineUp < 1）は二人を歩きのコマで描き、つぶす中心は舞台の townOrigin。
    * 戻るとき：二人は戦闘の終わりの位置から書き戻した後の街の位置へズームの進み具合で補間し（moving は偽）、カメラは back.camera。
    * 向きはどちらも link.facings（舞台の向き）。
@@ -155,8 +167,9 @@ class ZoomScene extends Scene {
           isPlayer: false,
         },
       ],
+      drawSky: link.drawSky,
     });
-    drawDayTint(ctx, link.period);
+    drawDayTint(ctx, periodOf(link.clock));
   }
 }
 
