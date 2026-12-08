@@ -33,6 +33,7 @@ export function walkFrame(walked) {
 /**
  * 人の状態から絵を選ぶ（ふつうの描き方とズームの描き方が使う、絵の選び方の唯一の場所）。
  * moving なら歩き 'walk' のコマ walkFrame(walked)、止まっていれば待機 'idle' のコマ 0。
+ * 街の上で戦っている人は、呼ぶ側が brawlPose（js/view/brawlPose.js）で選んで drawPerson の pose に渡す（ここでは選ばない）。
  * @param {{ moving: boolean, walked: number }} person 人の状態（読むだけ）
  * @returns {{ poseKey: string, frame: number }} 動きの鍵とコマ
  */
@@ -51,7 +52,7 @@ export class PersonPainter {
   /**
    * 焼き付けを作る。
    * @param {number[]} looks 焼き付ける見た目の番号の一覧
-   * @param {string[]} poseKeys 焼き付ける動きの鍵の一覧（PERSON_POSES の鍵）
+   * @param {string[]} poseKeys 焼き付ける動きの鍵の一覧（PERSON_POSES の鍵。重なりは除く。重なると焼き付けが上書きされ手放されないため）
    * @param {{ scale?: number }} [options] `scale` は焼き付けと描く位置の倍率（整数。既定は PIXEL.scale）
    * @throws {Error} PERSON_POSES に無い鍵のとき
    */
@@ -65,9 +66,10 @@ export class PersonPainter {
     this.extent = { left: 0, top: 0, right: 0, bottom: 0 };
     this.growExtent(PLAYER_MARKER);
     const uniqueLooks = [...new Set(looks)];
+    const uniquePoseKeys = [...new Set(poseKeys)];
     for (const look of uniqueLooks) {
       const palette = lookPalette(look);
-      for (const poseKey of poseKeys) {
+      for (const poseKey of uniquePoseKeys) {
         if (!Object.prototype.hasOwnProperty.call(PERSON_POSES, poseKey)) {
           throw new Error(`personView: 動き '${poseKey}' の絵がありません`);
         }
@@ -83,7 +85,7 @@ export class PersonPainter {
   }
 
   /**
-   * 人1人を街のドット座標の足元の位置に描く。moving なら歩きのコマ、止まっていれば待機。
+   * 人1人を街のドット座標の足元の位置に描く。pose が渡されればその絵、無ければ moving なら歩きのコマ、止まっていれば待機。
    * 歩きのコマは walkFrame(person.walked) で選ぶ。向きは person.facing。
    * isPlayer なら体より先に足元の目印を、輪の中央が足元の点に合うように描く（向きで変えない）。
    * 人の状態は読むだけ。位置は Math.round した街のドットからカメラを引いて this.scale を掛ける（drawBakedAt）。
@@ -91,13 +93,14 @@ export class PersonPainter {
    * @param {{ x: number, y: number, facing: string, moving: boolean, walked: number, look: number }} person 人の状態（読むだけ）
    * @param {{ x: number, y: number }} cam カメラの位置（整数ドット）
    * @param {boolean} isPlayer プレイヤーなら真（足元の目印を描く）
+   * @param {{ poseKey: string, frame: number }} [pose] 描く絵（街の上で戦っている人に brawlPose で選んだものを渡す。省略は poseOf で選ぶ）
    * @returns {void}
    * @throws {Error} 焼き付けていない見た目・動きのとき
    */
-  drawPerson(ctx, person, cam, isPlayer) {
+  drawPerson(ctx, person, cam, isPlayer, pose) {
     const options = { cam, scale: this.scale };
     if (isPlayer) drawBakedAt(ctx, this.marker, person.x, person.y, options);
-    const { poseKey, frame } = poseOf(person);
+    const { poseKey, frame } = pose === undefined ? poseOf(person) : pose;
     drawBakedAt(ctx, this.find(person.look, poseKey, frame, person.facing), person.x, person.y, options);
   }
 

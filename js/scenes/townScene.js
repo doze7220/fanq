@@ -27,6 +27,7 @@ import { cameraOrigin } from '../view/camera.js';
 import { drawInDepthOrder } from '../view/depthOrder.js';
 import { TownPainter } from '../view/townView.js';
 import { PersonPainter } from '../view/personView.js';
+import { brawlPose, BRAWL_POSE_KEYS } from '../view/brawlPose.js';
 import { SkyPainter } from '../view/skyView.js';
 import { CoinMarkPainter } from '../view/coinMarkView.js';
 import { drawDayTint } from '../view/dayTint.js';
@@ -60,7 +61,7 @@ export class TownScene extends Scene {
     this.townPainter = new TownPainter(this.town.map);
     this.personPainter = new PersonPainter(
       this.town.people.map((person) => person.look),
-      ['idle', 'walk'],
+      ['idle', 'walk', ...BRAWL_POSE_KEYS],
     );
     this.coinMarkPainter = new CoinMarkPainter();
     this.skyPainter = new SkyPainter();
@@ -217,7 +218,7 @@ export class TownScene extends Scene {
   }
 
   /**
-   * 主レイヤーに、床 → 立て看板（足元の y の順。いない人は除く）→ 屋根 → 頭上の印（街の上で戦っている人はコインの代わりに HP バーと火花）→ 時間帯の色合い →
+   * 主レイヤーに、床 → 立て看板（足元の y の順。いない人は除く。街の上で戦っている人は、streetFighters の試合の経過時間 nowMs と組の中の添字 side から brawlPose で選んだ殴り合う絵を描く）→ 屋根 → 頭上の印（街の上で戦っている人はコインの代わりに HP バーと火花）→ 時間帯の色合い →
    * 頭上の順位と名前（いない人を除く全員。街の上で戦っている二人も。時間帯の色合いの後なので夜も暗くならない）→
    * 表示（HP・順位・時刻）→ ランキングボード（時間帯の色合いの後なので夜も暗くならない）→ 案内（コインを見せられていれば受ける／断る、そうでなく入口にいれば入口の案内）→ 1位の表示の順で描く。状態は変えない。
    * 戦闘・ズームの間は、上に積まれたシーンが全面を描くので、ここで描いた札とボードは見えない。
@@ -234,14 +235,18 @@ export class TownScene extends Scene {
     ctx.fillRect(0, 0, SCREEN.width, SCREEN.height);
     const cam = this.cameraPosition();
     this.townPainter.drawFloor(ctx, cam);
-    const personBillboards = people.map((person) => ({
-      footY: person.y,
-      x: person.x,
-      draw: (c, camera) => this.personPainter.drawPerson(c, person, camera, person === player),
-    }));
+    const fighting = new Map(streetFighters(this.town).map((entry) => [entry.person, entry]));
+    const personBillboards = people.map((person) => {
+      const entry = fighting.get(person);
+      const pose = entry === undefined ? undefined : brawlPose(entry.nowMs, entry.side);
+      return {
+        footY: person.y,
+        x: person.x,
+        draw: (c, camera) => this.personPainter.drawPerson(c, person, camera, person === player, pose),
+      };
+    });
     drawInDepthOrder(ctx, [...this.townPainter.billboards, ...personBillboards], cam);
     this.townPainter.drawRoofs(ctx, cam);
-    const fighting = new Map(streetFighters(this.town).map((entry) => [entry.person, entry]));
     for (const person of people) {
       const entry = fighting.get(person);
       if (entry !== undefined) {
