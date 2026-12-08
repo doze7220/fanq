@@ -13,14 +13,17 @@ const params = new URLSearchParams(location.search);
 /** 開発モードかどうか（URL に debug が付いているとき真）。 */
 const debug = params.has('debug');
 
+/** 開発用の戦闘の相手を選ぶ値（URL の battle の値。`?battle` だけなら空文字、付いていなければ null。解釈はしない）。 */
+const battleParam = params.get('battle');
+
 /** 開発用の戦闘から始めるかどうか（URL に battle が付いているとき真）。 */
-const devBattle = params.has('battle');
+const devBattle = battleParam !== null;
 
 Engine.start({
   canvas: document.querySelector('canvas'),
   width: SCREEN.width,
   height: SCREEN.height,
   layers: [LAYERS.main],
-  scene: devBattle ? new DevBattleScene() : new TownScene(),
+  scene: devBattle ? new DevBattleScene({ initial: battleParam }) : new TownScene(),
   debug,
 });
