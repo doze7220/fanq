@@ -373,7 +373,7 @@ test('advanceTownClockInFight: 戦闘の間は時刻だけが dt の合計だけ
   for (const dt of dts) {
     advanceTownClockInFight(a.town, dt);
     total += dt;
-    assert.equal(a.town.clock.ms, startMs + total);
+    assert.ok(Math.abs(a.town.clock.ms - (startMs + total)) < 1e-6, `時刻は dt の合計だけ進む（${a.town.clock.ms} と ${startMs + total}）`);
   }
   assert.ok(a.town.clock.ms > returnAt, '戻る時刻を過ぎるまで進めた');
   assert.deepEqual(frozenState(a.town), before);

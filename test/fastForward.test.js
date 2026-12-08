@@ -167,7 +167,7 @@ test('寝る: 朝・昼・夜と翌日の夜中（1時）のモーテルの入�
   }
 });
 
-test('暗転: HP が0になると、早回しでちょうど24時間後にモーテルの入口で最大 HP の割合で目覚め、コインが0枚なら目覚めの1枚をもらう', () => {
+test('暗転: HP が0になると、早回しでちょうど LIVING.knockoutHours 時間後にモーテルの入口で最大 HP の割合で目覚め、コインが0枚なら目覚めの1枚をもらう', () => {
   const town = createTown({ seed: 6, npcCount: 1 });
   const npc = town.people[1];
   npc.x = town.player.x + COIN.showRangeDots / 4;
@@ -199,7 +199,7 @@ test('暗転: HP が0になると、早回しでちょうど24時間後にモー
 });
 
 /**
- * プレイヤーを knockOut した街を fastForwardWhileAway だけで（暗転の24時間）早回しして、NPC 同士のファイトの結果（順位・勝ち数と負け数）を返す。
+ * プレイヤーを knockOut した街を fastForwardWhileAway だけで（暗転の LIVING.knockoutHours 時間）早回しして、NPC 同士のファイトの結果（順位・勝ち数と負け数）を返す。
  * @param {number} seed 乱数の種
  * @returns {{ order: number[], records: object, initialOrder: number[] }} 早回し後（プレイヤーが戻る時刻）の順位・勝ち数と負け数・最初の順位
  */
@@ -211,7 +211,7 @@ function runAwayDay(seed) {
   return { order: town.ranking.order.slice(), records: JSON.parse(JSON.stringify(town.ranking.records)), initialOrder };
 }
 
-test('早回し: プレイヤーが暗転でいない24時間の間にも NPC 同士のファイトが起きて、勝ち数・負け数が付き順位が動く。同じ種なら同じ結果', () => {
+test('早回し: プレイヤーが暗転でいない LIVING.knockoutHours 時間の間にも NPC 同士のファイトが起きて、勝ち数・負け数が付き順位が動く。同じ種なら同じ結果', () => {
   const a = runAwayDay(8);
   const total = Object.values(a.records).reduce((sum, r) => sum + r.wins, 0);
   assert.ok(total > 0, 'NPC 同士のファイトが起きていない');

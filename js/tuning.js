@@ -413,7 +413,7 @@ export const COIN = Object.freeze({
   /** 近くにいて受けられる NPC 1人あたり、1秒に見せてくる見込みの回数（1ティックの確率は challengePerSec × dt / 1000）。 */
   challengePerSec: 0.05,
   /** NPC が近くの NPC に見せに行く、組ごとの1秒あたりの確率（1ティックの確率は npcChallengePerSec × dt / 1000）。プレイヤーに見せてくる challengePerSec とは別。 */
-  npcChallengePerSec: 0.01,
+  npcChallengePerSec: 0.02,
   /** 近づいて止まる点の、相手からの横の距離（ドット）。 */
   approachGapDots: 16,
   /** 相手との距離がこれ以下なら着いたとする（ドット）。approachGapDots より大きくする。 */
@@ -703,7 +703,7 @@ export const LIVING = Object.freeze({
   /** 寝ていなくなるゲーム内の時間（時間）。寝ると時刻がこの分だけ進む。プレイヤーの暗転の一言もこの値から作る。 */
   sleepHours: 8,
   /** 戦闘で倒れたあと、いない状態で過ごすゲーム内の時間（時間）。プレイヤーの暗転の一言もこの値から作る。 */
-  knockoutHours: 24,
+  knockoutHours: 12,
   /** 暗転から目覚めたときのHPの、最大HPに対する割合。 */
   wakeHpRatio: 0.5,
   /** 入口に立っていると見なす距離（ドット）。 */
