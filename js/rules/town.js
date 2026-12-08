@@ -74,7 +74,7 @@ import { stageFromTown, placeAfterFight } from './townStage.js';
  * @property {import('./coinExchange.js').CoinExchange} exchange コインのやり取りの状態
  * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown と advanceTownClockInFight だけ）
  * @property {import('./ranking.js').Ranking} ranking ランキング（変えるのは ranking.js の recordFight だけ。呼ぶのは settleFight だけ）
- * @property {import('./streetFight.js').StreetFight[]} streetFights 進行中の画面の中の NPC 同士のファイト（進めるのは streetFight.js だけ）
+ * @property {import('./streetFight.js').StreetFight[]} streetFights 進行中の NPC 同士のファイト（進めるのは streetFight.js だけ）
  * @property {import('./battleStage.js').BattleStage|null} playerStage プレイヤーの戦闘の舞台（beginPlayerFight が作って入れ、endPlayerFight が書き戻しに使って null に戻す。戦闘が無い間は null）
  */
 
@@ -155,8 +155,8 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territo
  * 3 プレイヤーを歩かせる（いなければ歩かせない。やり取りの途中でも歩ける）。
  * 4 NPC ごとに：いない人は飛ばす／近づいている途中は forgetPath だけ（歩きは 5 の近づき）／やり取りの途中は holdRoutine／それ以外は stepRoutine。
  * 5 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。
- * 6 stepStreetFights（進行中の画面の中の NPC 同士のファイトを進め、決着したら受け取りに渡す。プレイヤーがいなくても回す）。
- * 7 startStreetFights（受けた NPC 同士のオファーからファイトを始める。画面の外はここで決着。プレイヤーがいなくても回す）。
+ * 6 stepStreetFights（進行中の NPC 同士のファイトを進め、決着したら受け取りに渡す。プレイヤーがいなくても回す）。
+ * 7 startStreetFights（受けた NPC 同士のオファーからファイトを始める。すべて進行中のファイトにする。プレイヤーがいなくても回す）。
  * 8 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
  * 9 いない人とプレイヤーを除いた NPC で considerChallengesAmong（NPC 同士の見せ合い。プレイヤーがいなくても回す）。
  * プレイヤーがいない条件をかけるのは、プレイヤーに関わる 3 と 8 だけ（6・7・9 は早回しの間も回る）。
@@ -170,11 +170,9 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territo
  * @param {Town} town 街の状態（書き換える）
  * @param {{ x: number, y: number }} input 歩く向き（各 -1・0・1。keymap.js の moveInput の結果）
  * @param {number} dt 経過時間（ミリ秒）
- * @param {import('./streetFight.js').ViewRect|null} [view] 画面に映る範囲（街のドット。左上と大きさ）。二人とも映っている NPC 同士のファイトだけが進行中になる。
- *   null（省略時）は画面が無いもの（早回し・テスト）で、始まる NPC 同士のファイトはすべてその場で決着する
  * @returns {void}
  */
-export function stepTown(town, input, dt, view = null) {
+export function stepTown(town, input, dt) {
   const ex = town.exchange;
   advanceClock(town.clock, dt);
   for (const person of returnDuePeople(town)) {
@@ -195,7 +193,7 @@ export function stepTown(town, input, dt, view = null) {
   }
   stepExchange(ex, town.map, dt);
   stepStreetFights(town, dt);
-  startStreetFights(town, view);
+  startStreetFights(town);
   if (!isAway(town.player)) {
     for (const person of town.people) {
       if (person === town.player || isAway(person)) continue;

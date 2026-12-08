@@ -393,7 +393,7 @@ test('advanceTownClockInFight: 戦闘の外（playerStage が null）で呼ぶ�
 
 test('街で NPC が見せてくる流れ: 同じ種なら毎ティックのオファーと位置が同じで、少なくとも1回オファーができ、断った NPC はしばらく見せてこない', () => {
   const make = () => {
-    const town = createTown({ seed: 21, npcCount: 4, map: openMap(), territoryRects: wholeMapRects() });
+    const town = createTown({ seed: 22, npcCount: 4, map: openMap(), territoryRects: wholeMapRects() });
     town.people.slice(1).forEach((p, i) => {
       p.x = town.player.x + 10 + i * 6;
       p.y = town.player.y;

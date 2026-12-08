@@ -1,6 +1,6 @@
 /**
  * 責務: 街のシーン。ルールの街の状態を描き、キー入力を歩く向き・コイン・食べる・寝るの操作とランキング画面を積む操作に置き換え、
- * 画面に映る範囲を街のルールに渡して進め、戦闘へのつなぎ（ズーム）と、いない間の暗転（早回し）を呼ぶ。状態は街の状態への参照と描画の部品だけ。
+ * 街のルールを進め、戦闘へのつなぎ（ズーム）と、いない間の暗転（早回し）を呼ぶ。状態は街の状態への参照と描画の部品だけ。
  */
 import { Engine, Scene } from 'oz';
 import { SCREEN, VIEW } from '../tuning.js';
@@ -48,7 +48,7 @@ const BACKDROP_COLOR = '#000';
 
 /**
  * 街のシーン。街の状態を読んで描き、キー入力を歩く向きとコイン・食べる・寝るの操作にして街を進め、戦闘へズームでつなぎ、プレイヤーがいない間の暗転（早回し）を呼ぶ。
- * また Enter でランキング画面を積み、カメラから求めた画面に映る範囲を街のルールに渡す。
+ * また Enter でランキング画面を積む。
  */
 export class TownScene extends Scene {
   /**
@@ -90,7 +90,7 @@ export class TownScene extends Scene {
   }
 
   /**
-   * 画面の左上のカメラの位置を、プレイヤーを追う形で求める（戻りのズームのカメラは、決着の後に書き戻したプレイヤーの位置から求めたこの値を渡す）（update の view と draw が同じ求め方を使う。update は stepTown でプレイヤーが動く前、draw は動いた後に呼ぶので、値は違いうる）。
+   * 画面の左上のカメラの位置を、プレイヤーを追う形で求める（戻りのズームのカメラは、決着の後に書き戻したプレイヤーの位置から求めたこの値を渡す）（draw と戻りのズームが使う）。
    * @returns {{ x: number, y: number }} 街のドットでの画面の左上
    */
   cameraPosition() {
@@ -112,8 +112,7 @@ export class TownScene extends Scene {
    * ズームのつなぎ（見せ方だけの状態）と戦闘のシーンを作って zoomToBattle に渡す。結果は街のルールに渡し、
    * プレイヤーがいなければ（HP が0）暗いまま渡す暗転（fadeToTown）で、いれば zoomToTown で街へ戻る。
    * 戻りのズームのカメラは、endPlayerFight が位置を書き戻した後のプレイヤーの位置から求める（cameraPosition）。
-   * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
-   * 進めた後に1位の表示の部品と矢印の部品へ今の順位を渡す。
+   * 街を進めた後に1位の表示の部品と矢印の部品へ今の順位を渡す。
    * 矢印の部品はここ（街のシーンが最前面の間）だけで進める。ランキング画面・ズーム・戦闘・勝敗を見せる間・暗転が上に積まれている間と、プレイヤーがいなくて暗転を積むティックは呼ばれないので、残り時間は減らず、再び進んだ最初のティックで積まれる前と後の順位の差が矢印になる。
    * 戦闘の画面の札（順位と名前）は、戦闘を始めたときの順位から作って渡す（戦闘の間は変わらない）。
    * 戦闘の間は、戦闘のシーンがティックごとに渡す経過時間で街の時刻だけを進める（住民は動かさない）。
@@ -127,9 +126,7 @@ export class TownScene extends Scene {
       blackoutWhileAway(this.awayView());
       return;
     }
-    const cam = this.cameraPosition();
-    const view = { x: cam.x, y: cam.y, w: VIEW.dotsW, h: VIEW.dotsH };
-    stepTown(this.town, moveInput((code) => Engine.isKeyDown(code)), dt, view);
+    stepTown(this.town, moveInput((code) => Engine.isKeyDown(code)), dt);
     const fight = beginPlayerFight(this.town);
     this.topRankBanner.update(this.playerRank(), dt);
     this.rankArrows.update(rankingEntries(this.town.ranking), dt);
