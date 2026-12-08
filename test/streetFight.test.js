@@ -113,7 +113,7 @@ function materialOf(people) {
 }
 
 test('NPC 同士が見せ合い、受ければ進行中のファイトになり、決着すると HP の書き戻し・コイン・勝ち数と負け数・順位が起きる', () => {
-  const town = makeTown(3, 3);
+  const town = makeTown(5, 3);
   const before = town.people.slice(1).map((p) => ({ coins: p.coins }));
   assert.ok(tickUntil(town, () => town.streetFights.length > 0, 6000) > 0, '進行中のファイトが始まっていない');
   assert.equal(totalWins(town), 0);

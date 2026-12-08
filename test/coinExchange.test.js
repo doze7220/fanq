@@ -43,6 +43,12 @@ function fighter(id, x, y, facing = 'right') {
   };
 }
 
+/**
+ * いまの日（clock.js の dayOf の値）の代わり。断る呼び出しに渡す。
+ * @type {number}
+ */
+const TODAY = 0;
+
 test('pickShowTarget: 右向きなら右側の範囲内で一番近い人を選び、後ろ・遠い・上下にずれた人は選ばない', () => {
   const ex = createCoinExchange();
   const me = fighter(0, 100, 100, 'right');
@@ -146,7 +152,7 @@ test('answerOffer: 受けると accepted で二人が coin、断ると declined 
   const me2 = fighter(0, 100, 100, 'right');
   const npc2 = fighter(1, 110, 100);
   const offer2 = showCoin(ex2, [me2, npc2], me2, { autoAnswer: false });
-  assert.equal(answerOffer(ex2, npc2, false), true);
+  assert.equal(answerOffer(ex2, npc2, false, TODAY), true);
   assert.equal(offer2.phase, OFFER_PHASES.declined);
   assert.equal(markOf(ex2, npc2), 'refuse');
   assert.equal(markOf(ex2, me2), null);
@@ -236,7 +242,7 @@ function openMap() {
  * @returns {void}
  */
 function run(ex, map, ms, step = 50) {
-  for (let t = 0; t < ms; t += step) stepExchange(ex, map, step);
+  for (let t = 0; t < ms; t += step) stepExchange(ex, map, step, TODAY);
 }
 
 /**
@@ -247,7 +253,7 @@ function run(ex, map, ms, step = 50) {
  * @returns {void}
  */
 function approachUntilAsking(ex, map, offer) {
-  for (let i = 0; i < 400 && offer.phase === OFFER_PHASES.approach; i += 1) stepExchange(ex, map, 50);
+  for (let i = 0; i < 400 && offer.phase === OFFER_PHASES.approach; i += 1) stepExchange(ex, map, 50, TODAY);
 }
 
 test('NPC が見せてくる流れ: 近づいて asking（NPC に coin）、受けると accepted で二人とも coin', () => {
@@ -281,7 +287,7 @@ test('NPC が見せてくる流れ: 断ると declined、何もしないと answ
     const offer = ex.offers[0];
     approachUntilAsking(ex, map, offer);
     if (mode === 'refuse') {
-      assert.equal(answerOffer(ex, player, false), true);
+      assert.equal(answerOffer(ex, player, false, TODAY), true);
     } else {
       run(ex, map, COIN.answerMs - 50);
       assert.equal(offer.phase, OFFER_PHASES.asking);
@@ -305,7 +311,7 @@ test('断った後のしばらくの間は同じ NPC が見せてこず、過ぎ
   const npc = fighter(1, 60, 56);
   considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false });
   approachUntilAsking(ex, map, ex.offers[0]);
-  answerOffer(ex, player, false);
+  answerOffer(ex, player, false, TODAY);
   run(ex, map, COIN.refuseShowMs);
   assert.equal(ex.offers.length, 0);
   npc.x = 60;
@@ -436,7 +442,7 @@ test('同じ種の乱数で同じ人たちに considerChallenge と stepExchange
           considerChallenge(ex, a, b, rng, 2000, { autoAnswer: true });
         }
       }
-      stepExchange(ex, map, 50);
+      stepExchange(ex, map, 50, TODAY);
       rows.push(ex.offers.map((o) => `${o.from.id}>${o.to.id}:${o.phase}`));
     }
     return rows;
@@ -583,4 +589,119 @@ test('considerChallengesAmong: mayApproach が偽の組には近づかず乱数�
   assert.equal(ex.offers.length, 1);
   assert.equal(ex.offers[0].from, a);
   assert.equal(draws, 1);
+});
+
+/**
+ * 答えを待つ人（player）に NPC が見せて、V（answerOffer）か時間切れで断られた後の状態を作る。
+ * 断った後に cooldowns を空にする（しばらく見せない時間が切れたのと同じ）。
+ * @param {'refuse'|'timeout'} mode 断り方
+ * @param {number} [today] 断った日
+ * @returns {{ex: object, map: object, player: object, npc: object}} 状態と人
+ */
+function refusedByPlayer(mode, today = TODAY) {
+  const ex = createCoinExchange();
+  const map = openMap();
+  const player = fighter(0, 100, 56);
+  const npc = fighter(1, 60, 56);
+  considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false });
+  approachUntilAsking(ex, map, ex.offers[0]);
+  if (mode === 'refuse') answerOffer(ex, player, false, today);
+  else stepExchange(ex, map, COIN.answerMs, today);
+  ex.offers = [];
+  ex.cooldowns = [];
+  return { ex, map, player, npc };
+}
+
+/**
+ * 答えを待つ人に見せてくる判断を today つきで呼ぶ。
+ * @param {object} ex 状態
+ * @param {object} npc 見せる人
+ * @param {object} player 見せられる人
+ * @param {number} [today] いまの日（省略すると覚えを見ない）
+ * @param {object} [rng] 乱数
+ * @returns {boolean} 近づき始めたら真
+ */
+function challengeToday(ex, npc, player, today, rng = ALWAYS) {
+  return considerChallenge(ex, npc, player, rng, 50, { autoAnswer: false, today });
+}
+
+test('断られた覚え: V でも時間切れでも、その日のうちは見せてこず、日が変わると見せてくる。覚えは1つ', () => {
+  for (const mode of ['refuse', 'timeout']) {
+    const { ex, player, npc } = refusedByPlayer(mode);
+    assert.deepEqual(ex.refusals, [{ fromId: npc.id, toId: player.id, day: TODAY }]);
+    assert.equal(challengeToday(ex, npc, player, TODAY), false);
+    assert.equal(challengeToday(ex, npc, player, TODAY + 1), true);
+  }
+});
+
+test('断られた覚え: 断られていないほかの NPC は同じ日でも見せてくる', () => {
+  const { ex, player } = refusedByPlayer('refuse');
+  const other = fighter(2, 60, 56);
+  assert.equal(challengeToday(ex, other, player, TODAY), true);
+});
+
+test('断られた覚え: today を省略した considerChallenge は覚えを見ない', () => {
+  const { ex, player, npc } = refusedByPlayer('refuse');
+  assert.equal(challengeToday(ex, npc, player, undefined), true);
+});
+
+test('断られた覚え: 覚えのある組は乱数を引かず、mayApproach も呼ばない', () => {
+  const { ex, player, npc } = refusedByPlayer('timeout');
+  let draws = 0;
+  let asked = 0;
+  const counting = { next: () => { draws += 1; return 0; } };
+  const result = considerChallenge(ex, npc, player, counting, 50, {
+    autoAnswer: false,
+    today: TODAY,
+    mayApproach: () => { asked += 1; return true; },
+  });
+  assert.equal(result, false);
+  assert.equal(draws, 0);
+  assert.equal(asked, 0);
+});
+
+test('断られた覚え: autoAnswer が真のオファー（NPC 同士）の断りでは覚えが付かず、refuseCooldownMs だけが付く', () => {
+  const ex = createCoinExchange();
+  const map = openMap();
+  const a = fighter(1, 60, 56);
+  const b = fighter(2, 100, 56);
+  b.hp = b.stats.maxHp * COIN.acceptHpRatio - 1;
+  const offer = showCoin(ex, [a, b], a, { autoAnswer: true });
+  assert.equal(offer.phase, OFFER_PHASES.asking);
+  stepExchange(ex, map, COIN.decideMs);
+  assert.equal(offer.phase, OFFER_PHASES.declined);
+  assert.deepEqual(ex.refusals, []);
+  assert.equal(ex.cooldowns.length, 1);
+  assert.equal(ex.cooldowns[0].leftMs, COIN.refuseCooldownMs);
+});
+
+test('断られた覚え: 同じ NPC が別の日にまた断られると、覚えは1つのまま day が新しい日になる', () => {
+  const { ex, map, player, npc } = refusedByPlayer('refuse');
+  considerChallenge(ex, npc, player, ALWAYS, 50, { autoAnswer: false });
+  approachUntilAsking(ex, map, ex.offers[0]);
+  answerOffer(ex, player, false, TODAY + 2);
+  assert.deepEqual(ex.refusals, [{ fromId: npc.id, toId: player.id, day: TODAY + 2 }]);
+});
+
+test('断られた覚え: 答えを待つオファーを today なしで断ると Error、autoAnswer が真のオファーの断りは today なしでも Error にならない', () => {
+  const ex = createCoinExchange();
+  const map = openMap();
+  const me = fighter(0, 100, 56);
+  const npc = fighter(1, 60, 56);
+  showCoin(ex, [me, npc], npc, { autoAnswer: false });
+  assert.throws(() => answerOffer(ex, me, false), /today/);
+
+  const ex2 = createCoinExchange();
+  const npc2 = fighter(1, 60, 56);
+  const me2 = fighter(0, 100, 56);
+  showCoin(ex2, [me2, npc2], npc2, { autoAnswer: false });
+  assert.throws(() => stepExchange(ex2, map, COIN.answerMs), /today/);
+
+  const ex3 = createCoinExchange();
+  const a = fighter(1, 60, 56);
+  const b = fighter(2, 100, 56);
+  b.hp = b.stats.maxHp * COIN.acceptHpRatio - 1;
+  showCoin(ex3, [a, b], a, { autoAnswer: true });
+  assert.doesNotThrow(() => stepExchange(ex3, map, COIN.decideMs));
+  assert.deepEqual(ex3.refusals, []);
 });

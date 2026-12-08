@@ -9,7 +9,7 @@ import { TOWN_MAP } from './townMap.js';
 import { createPerson, walkPerson } from './people.js';
 import { createWander, standCandidates } from './npcWander.js';
 import { createTerritories, mayApproach } from './territory.js';
-import { createClock, advanceClock } from './clock.js';
+import { createClock, advanceClock, dayOf } from './clock.js';
 import {
   equipLiving,
   isAway,
@@ -154,10 +154,10 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territo
  * 2 returnDuePeople で戻る時刻になった人を戻し、戻った NPC に resetRoutine。
  * 3 プレイヤーを歩かせる（いなければ歩かせない。やり取りの途中でも歩ける）。
  * 4 NPC ごとに：いない人は飛ばす／近づいている途中は forgetPath だけ（歩きは 5 の近づき）／やり取りの途中は holdRoutine／それ以外は stepRoutine。
- * 5 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。
+ * 5 stepExchange（しばらく見せない時間・近づき・待ち時間・自分で決める答え・断った印の時間）。答えを待つオファーが時間切れで断ったことになれば、その日の断られた覚えを付ける（日は 1 の後の時刻の dayOf）。
  * 6 stepStreetFights（進行中の NPC 同士のファイトを進め、決着したら受け取りに渡す。プレイヤーがいなくても回す）。
  * 7 startStreetFights（受けた NPC 同士のオファーからファイトを始める。すべて進行中のファイトにする。プレイヤーがいなくても回す）。
- * 8 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか）。
+ * 8 プレイヤーがいれば、いない NPC を除いて NPC ごとに considerChallenge（プレイヤーに見せてくるか。その日にプレイヤーに断られた NPC は見せてこない。today を渡す。NPC 同士の 9 は渡さない）。
  * 9 いない人とプレイヤーを除いた NPC で considerChallengesAmong（NPC 同士の見せ合い。プレイヤーがいなくても回す）。
  * プレイヤーがいない条件をかけるのは、プレイヤーに関わる 3 と 8 だけ（6・7・9 は早回しの間も回る）。
  * 順番の理由：時刻を先に進めて、戻る時刻ちょうどのティックで戻す（早回しの最後の刻みが戻る時刻ちょうどに着く）。戻った人もそのティックからふだんどおり動く。
@@ -166,7 +166,7 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territo
  * 8 を 9 の前にして、プレイヤーに見せてくる判断を NPC 同士の判断より先に回す（8 で近づき始めた NPC はやり取りの途中になり、9 の候補から外れる）。
  * 9 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
  * 8・9 は縄張り持ちが縄張りの外の相手に見せに行かないよう、territory.js の mayApproach を渡す（偽の組は乱数を引かない）。
- * 乱数：4 の stepRoutine のうろつき（行き先を選ぶときのねぐらの割合・行き先・止まる時間。縄張りへの道のりを求めて歩く間は引かず、道のりが無い間の待ちのうろつきは引く）、7 の種、8・9 の判断（mayApproach が真の組だけ）が街の乱数を引く。プレイヤーのいる accepted のオファーは 7 では扱わない（シーンが beginPlayerFight で取り出す）。
+ * 乱数：4 の stepRoutine のうろつき（行き先を選ぶときのねぐらの割合・行き先・止まる時間。縄張りへの道のりを求めて歩く間は引かず、道のりが無い間の待ちのうろつきは引く）、7 の種、8 の判断（その日の断られた覚えが無く mayApproach が真の組だけ）・9 の判断（mayApproach が真の組だけ）が街の乱数を引く。プレイヤーのいる accepted のオファーは 7 では扱わない（シーンが beginPlayerFight で取り出す）。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ x: number, y: number }} input 歩く向き（各 -1・0・1。keymap.js の moveInput の結果）
  * @param {number} dt 経過時間（ミリ秒）
@@ -175,6 +175,7 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territo
 export function stepTown(town, input, dt) {
   const ex = town.exchange;
   advanceClock(town.clock, dt);
+  const today = dayOf(town.clock);
   for (const person of returnDuePeople(town)) {
     if (person !== town.player) resetRoutine(person);
   }
@@ -191,7 +192,7 @@ export function stepTown(town, input, dt) {
       stepRoutine(town, person, dt);
     }
   }
-  stepExchange(ex, town.map, dt);
+  stepExchange(ex, town.map, dt, today);
   stepStreetFights(town, dt);
   startStreetFights(town);
   if (!isAway(town.player)) {
@@ -199,6 +200,7 @@ export function stepTown(town, input, dt) {
       if (person === town.player || isAway(person)) continue;
       considerChallenge(ex, person, town.player, town.rng, dt, {
         autoAnswer: false,
+        today,
         mayApproach: (challenger, target) => mayApproach(town, challenger, target),
       });
     }
@@ -251,12 +253,13 @@ export function playerPresentCoin(town) {
 
 /**
  * プレイヤーのコインの操作（V）。見せられているコインを断る。プレイヤーがいなければ何もしない。
+ * 断った NPC は、その日のうちはプレイヤーに見せてこない（覚えは coinExchange.js の declineOffer が付ける）。
  * @param {Town} town 街の状態（書き換える）
  * @returns {void}
  */
 export function playerRefuseCoin(town) {
   if (isAway(town.player)) return;
-  answerOffer(town.exchange, town.player, false);
+  answerOffer(town.exchange, town.player, false, dayOf(town.clock));
 }
 
 /**

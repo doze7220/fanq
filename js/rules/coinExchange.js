@@ -1,5 +1,5 @@
 /**
- * 責務: コインのやり取り（見せる人と見せられる人）の状態と1ティック分の進行、見せる相手の選び方、ファイトを受ける条件、NPC が見せてくる判断（NPC 同士の組を含む）、コインの受け渡し、目覚めの1枚、やり取りの取り消し。
+ * 責務: コインのやり取り（見せる人と見せられる人）の状態と1ティック分の進行、見せる相手の選び方、ファイトを受ける条件、NPC が見せてくる判断（NPC 同士の組を含む）と答えを待つ人に断られた覚え、コインの受け渡し、目覚めの1枚、やり取りの取り消し。
  * 所持コインを増減させるのは settleCoins（受け渡し）と giveWakeCoin（目覚めの1枚）だけ、受ける条件は canAcceptFight だけ、コインを出せるかは hasCoin だけで判定する（ほかで数え直さない）。
  */
 import { COIN } from '../tuning.js';
@@ -49,10 +49,20 @@ export const OFFER_PHASES = Object.freeze({
  */
 
 /**
+ * 答えを待つ人（autoAnswer が偽のオファーの見せられた人）に断られた覚え。組の向きを見る。
+ * 付けるのは declineOffer だけ、見るのは considerChallenge だけ。
+ * @typedef {object} Refusal
+ * @property {number} fromId 見せて断られた人の id
+ * @property {number} toId 断った人の id
+ * @property {number} day 断られた日（clock.js の dayOf の値）
+ */
+
+/**
  * コインのやり取りの状態。
  * @typedef {object} CoinExchange
  * @property {Offer[]} offers いまのオファー
  * @property {Cooldown[]} cooldowns しばらく見せない組
+ * @property {Refusal[]} refusals 答えを待つ人に断られた覚え（同じ向きの組は1つ。古い日のものも残し、比べるときに日で見分ける）
  */
 
 /**
@@ -60,7 +70,7 @@ export const OFFER_PHASES = Object.freeze({
  * @returns {CoinExchange} 空の状態
  */
 export function createCoinExchange() {
-  return { offers: [], cooldowns: [] };
+  return { offers: [], cooldowns: [], refusals: [] };
 }
 
 /**
@@ -160,15 +170,53 @@ function setCooldown(ex, a, b, ms) {
 }
 
 /**
- * 断る。断った印を出す時間を置き、二人の組にしばらく見せない時間（COIN.refuseCooldownMs）を付ける。
+ * 断られた覚えを付ける。同じ向きの組が既にあれば day を置き換える（2つ持たない）。
  * @param {CoinExchange} ex 状態
- * @param {Offer} offer 断るオファー
+ * @param {Fighter} from 見せて断られた人
+ * @param {Fighter} to 断った人
+ * @param {number} day 断られた日（clock.js の dayOf の値）
  * @returns {void}
  */
-function declineOffer(ex, offer) {
+function rememberRefusal(ex, from, to, day) {
+  const found = ex.refusals.find((r) => r.fromId === from.id && r.toId === to.id);
+  if (found) {
+    found.day = day;
+    return;
+  }
+  ex.refusals.push({ fromId: from.id, toId: to.id, day });
+}
+
+/**
+ * from が to にその日に断られた覚えがあるか（組の向きを見る）。
+ * @param {CoinExchange} ex 状態
+ * @param {Fighter} from 見せる人
+ * @param {Fighter} to 見せられる人
+ * @param {number} day 日（clock.js の dayOf の値）
+ * @returns {boolean} 覚えがあれば真
+ */
+function wasRefusedOn(ex, from, to, day) {
+  return ex.refusals.some((r) => r.fromId === from.id && r.toId === to.id && r.day === day);
+}
+
+/**
+ * 断る。断った印を出す時間を置き、二人の組にしばらく見せない時間（COIN.refuseCooldownMs）を付ける。
+ * autoAnswer が偽のオファー（見せられた人が答えを待つ）を断ったときだけ、加えて断られた覚え（refusals）を付ける。
+ * autoAnswer が真のときは today を見ない。
+ * @param {CoinExchange} ex 状態
+ * @param {Offer} offer 断るオファー
+ * @param {number} [today] いまの日（clock.js の dayOf の値）。autoAnswer が偽のオファーを断るのに整数で無ければ Error
+ * @returns {void}
+ */
+function declineOffer(ex, offer, today) {
   offer.phase = OFFER_PHASES.declined;
   offer.leftMs = COIN.refuseShowMs;
   setCooldown(ex, offer.from, offer.to, COIN.refuseCooldownMs);
+  if (!offer.autoAnswer) {
+    if (!Number.isInteger(today)) {
+      throw new Error('declineOffer: 答えを待つオファーを断るのに today（clock.js の dayOf の値）が無い');
+    }
+    rememberRefusal(ex, offer.from, offer.to, today);
+  }
 }
 
 /**
@@ -214,9 +262,10 @@ export function askedBy(ex, person) {
  * @param {CoinExchange} ex 状態
  * @param {Fighter} person 答える人
  * @param {boolean} accept 真なら受ける、偽なら断る
+ * @param {number} [today] 断るときに使う日（clock.js の dayOf の値）。受けるときは省略してよい。答えを待つオファーを断るのに無ければ Error
  * @returns {boolean} 答えが通ったら真（見せられていない・コインが無くて受けられないときは偽）
  */
-export function answerOffer(ex, person, accept) {
+export function answerOffer(ex, person, accept, today) {
   const offer = askedBy(ex, person);
   if (offer === null) return false;
   if (accept) {
@@ -224,7 +273,7 @@ export function answerOffer(ex, person, accept) {
     offer.phase = OFFER_PHASES.accepted;
     return true;
   }
-  declineOffer(ex, offer);
+  declineOffer(ex, offer, today);
   return true;
 }
 
@@ -330,17 +379,19 @@ export function startApproach(ex, challenger, target, { autoAnswer }) {
  * challenger が target にコインを見せに行くかを判断する。次をすべて満たすときだけ乱数を1回引き
  * （rng.next() < perSec × dt / 1000。perSec の省略時は COIN.challengePerSec）、真なら startApproach を呼ぶ。満たさないときは乱数を引かない。
  * 条件: 別の人・どちらもやり取りの途中でない・target に近づいている人がいない・challenger が canAcceptFight・
- * target が hasCoin・距離が COIN.noticeDots 以内・二人の組にしばらく見せない時間が残っていない・mayApproach(challenger, target) が真
- * （mayApproach は上の条件をすべて満たした後、乱数を引く前に呼ぶ。偽なら乱数を引かない。縄張りは知らず、判定は渡された関数に任せる）。
+ * target が hasCoin・距離が COIN.noticeDots 以内・二人の組にしばらく見せない時間が残っていない・
+ * today を渡したときは challenger が target にその日に断られた覚えが無い・mayApproach(challenger, target) が真
+ * （断られた覚えを見るのは、しばらく見せない時間の後・mayApproach の前。覚えのある組は mayApproach を呼ばず乱数も引かない。
+ * mayApproach は上の条件をすべて満たした後、乱数を引く前に呼ぶ。偽なら乱数を引かない。縄張りは知らず、判定は渡された関数に任せる）。
  * @param {CoinExchange} ex 状態
  * @param {Fighter} challenger 見せてくる人
  * @param {Fighter} target 見せられる人
  * @param {{next: function(): number}} rng 乱数（rng.js の createRng の戻り値）
  * @param {number} dt 経過時間（ミリ秒）
- * @param {{autoAnswer: boolean, perSec?: number, mayApproach?: function(Fighter, Fighter): boolean}} options autoAnswer: 見せられた人が自分で決めるか／perSec: 組ごとの1秒あたりの確率（省略時は COIN.challengePerSec）／mayApproach: 近づいてよい組か（省略時は常に真）
+ * @param {{autoAnswer: boolean, perSec?: number, today?: number, mayApproach?: function(Fighter, Fighter): boolean}} options autoAnswer: 見せられた人が自分で決めるか／perSec: 組ごとの1秒あたりの確率（省略時は COIN.challengePerSec）／today: いまの日（clock.js の dayOf の値。渡したときだけ断られた覚えを見る。答えを待つ人（autoAnswer が偽のオファー）に見せてくる判断だけが渡し、NPC 同士は渡さない）／mayApproach: 近づいてよい組か（省略時は常に真）
  * @returns {boolean} 近づき始めたら真
  */
-export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer, perSec = COIN.challengePerSec, mayApproach = () => true }) {
+export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer, perSec = COIN.challengePerSec, today, mayApproach = () => true }) {
   if (challenger === target) return false;
   if (isEngaged(ex, challenger) || isEngaged(ex, target)) return false;
   if (ex.offers.some((o) => o.phase === OFFER_PHASES.approach && o.to === target)) return false;
@@ -349,6 +400,7 @@ export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer,
   const cooling = ex.cooldowns.some((c) => (c.aId === challenger.id && c.bId === target.id)
     || (c.aId === target.id && c.bId === challenger.id));
   if (cooling) return false;
+  if (today !== undefined && wasRefusedOn(ex, challenger, target, today)) return false;
   if (!mayApproach(challenger, target)) return false;
   if (!(rng.next() < perSec * dt / 1000)) return false;
   startApproach(ex, challenger, target, { autoAnswer });
@@ -361,6 +413,7 @@ export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer,
  * 見せられる人の候補（isEngaged でなく hasCoin）を1回だけ絞る → (2) 組ごとに、同じ人でなく、距離の2乗が COIN.noticeDots の2乗以内のときだけ
  * considerChallenge を呼ぶ（中で全部の条件を見直すので、回している途中で状態が変わっても正しい）→ (3) 近づき始めた見せる人の残りの組は回さない。
  * 回す順は people の並び順（見せる人が外側、見せられる人が内側）なので、同じ並びなら乱数の引き方も同じになる。
+ * 断られた覚えは見ない（considerChallenge に today を渡さない）。
  * people に誰を入れるか（いない人・プレイヤーを除く）は呼ぶ側が決める。このファイルはプレイヤーを知らない。
  * @param {CoinExchange} ex 状態
  * @param {Fighter[]} people 見せ合いに加わる人
@@ -389,13 +442,15 @@ export function considerChallengesAmong(ex, people, rng, dt, { perSec, mayApproa
  * (2) オファーを順に進める（approach の近づき・asking の待ち時間と答え・declined の印の時間。accepted・fighting は進めない）。
  * 取り除くオファーは、配列を回した後にまとめて取り除く（回している途中で配列を詰めない）。
  * 近づきがあきらめられたとき・断られたとき（時間切れを含む）は組にしばらく見せない時間を付ける（declineOffer・setCooldown）。
+ * 答えを待つオファー（autoAnswer が偽）が断られたときは、断られた覚えも付ける。近づきのあきらめは覚えを付けない。
  * そのティックに phase が変わったオファーは、同じティックでは続きを進めない。
  * @param {CoinExchange} ex 状態
  * @param {object} map 街の地図（stepApproach に渡す）
  * @param {number} dt 経過時間（ミリ秒）
+ * @param {number} [today] いまの日（clock.js の dayOf の値）。答えを待つオファーが時間切れで断ったことになるときに使う（そのときに無ければ Error）
  * @returns {void}
  */
-export function stepExchange(ex, map, dt) {
+export function stepExchange(ex, map, dt, today) {
   for (const c of ex.cooldowns) c.leftMs -= dt;
   ex.cooldowns = ex.cooldowns.filter((c) => c.leftMs > 0);
 
@@ -417,7 +472,7 @@ export function stepExchange(ex, map, dt) {
         if (offer.autoAnswer && canAcceptFight(offer.to) && hasCoin(offer.from)) {
           offer.phase = OFFER_PHASES.accepted;
         } else {
-          declineOffer(ex, offer);
+          declineOffer(ex, offer, today);
         }
       }
     } else if (offer.phase === OFFER_PHASES.declined) {

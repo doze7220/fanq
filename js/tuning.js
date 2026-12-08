@@ -422,7 +422,7 @@ export const COIN = Object.freeze({
   approachMaxMs: 6000,
   /** プレイヤーが答えるまでの時間（ミリ秒）。過ぎると断ったことになる。 */
   answerMs: 5000,
-  /** 断られた・断った・あきらめた組が、しばらく見せない時間（ミリ秒）。 */
+  /** 断られた・断った・あきらめた組が、しばらく見せない時間（ミリ秒）。答えを待つ人（プレイヤー）に断られた NPC は、加えてその日のうちは見せに行かない（js/rules/coinExchange.js の断られた覚え）。 */
   refuseCooldownMs: 20000,
   /** 戦った組が、しばらく見せない時間（ミリ秒）。 */
   rematchCooldownMs: 20000,
