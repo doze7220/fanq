@@ -190,7 +190,7 @@ export const PUNCH = Object.freeze({
 });
 
 /**
- * プレイヤーの戦うステータス（決まった値）。js/rules/fighterStats.js の playerStats が写す。
+ * プレイヤーと NPC 全員の戦うステータス（決まった値）。js/rules/fighterStats.js の playerStats・npcStats が写す。
  * @type {{ maxHp: number, power: number }}
  */
 export const PLAYER_FIGHTER = Object.freeze({
@@ -198,18 +198,6 @@ export const PLAYER_FIGHTER = Object.freeze({
   maxHp: 100,
   /** HPダメージに掛ける倍率。 */
   power: 1,
-});
-
-/**
- * NPC の戦うステータスの幅。js/rules/fighterStats.js の rollNpcStats が乱数でこの幅から作る。
- * 整数の項目（maxHp）は両端を含み、power は min 以上 max 未満。
- * @type {{ maxHp: { min: number, max: number }, power: { min: number, max: number } }}
- */
-export const NPC_FIGHTER = Object.freeze({
-  /** 最大HPの幅。 */
-  maxHp: Object.freeze({ min: 70, max: 130 }),
-  /** 攻撃力（HPダメージに掛ける倍率）の幅。 */
-  power: Object.freeze({ min: 0.8, max: 1.25 }),
 });
 
 /**
@@ -460,19 +448,6 @@ export const TOWN_HUD = Object.freeze({
   clockMinuteStep: 10,
   /** プレイヤーの今の順位（「21位 / 21人」）の文字の大きさ（論理座標のピクセル）。 */
   rankTextSize: 20,
-});
-
-/**
- * NPC の名前（カタカナ）の作り方の数値。js/rules/npcNames.js の rollNpcNames が使う。
- * @type {{ minChars: number, maxChars: number, maxTries: number }}
- */
-export const NPC_NAME = Object.freeze({
-  /** 名前の文字数の最小（文字）。 */
-  minChars: 2,
-  /** 名前の文字数の最大（文字）。 */
-  maxChars: 4,
-  /** 重ならない名前を引き直す回数の合計の上限（超えたらエラー。起きないことの守り）。 */
-  maxTries: 1000,
 });
 
 /**

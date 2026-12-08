@@ -1,9 +1,8 @@
-/** 責務: 戦う人のステータス（js/rules/fighterStats.js）の値・幅・再現性を確かめる。 */
+/** 責務: 戦う人のステータス（js/rules/fighterStats.js）のプレイヤーと NPC の値を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { playerStats, npcStats, rollNpcStats } from '../js/rules/fighterStats.js';
-import { createRng } from '../js/rules/rng.js';
-import { PLAYER_FIGHTER, NPC_FIGHTER } from '../js/tuning.js';
+import { playerStats, npcStats } from '../js/rules/fighterStats.js';
+import { PLAYER_FIGHTER } from '../js/tuning.js';
 
 test('playerStats は { maxHp, power } だけで PLAYER_FIGHTER と同じ値、書き換えても元は変わらない', () => {
   const stats = playerStats();
@@ -26,25 +25,4 @@ test('npcStats は playerStats と同じ値で、鍵は maxHp・power だけ、�
   assert.notEqual(npcStats(), npcStats());
   stats.maxHp += 1;
   assert.equal(npcStats().maxHp, PLAYER_FIGHTER.maxHp);
-});
-
-test('rollNpcStats は NPC_FIGHTER の幅に収まり、鍵は maxHp・power だけで、maxHp は整数', () => {
-  for (let seed = 0; seed < 500; seed++) {
-    const stats = rollNpcStats(createRng(seed));
-    assert.deepEqual(Object.keys(stats).sort(), ['maxHp', 'power']);
-    assert.ok(Number.isInteger(stats.maxHp));
-    assert.ok(stats.maxHp >= NPC_FIGHTER.maxHp.min && stats.maxHp <= NPC_FIGHTER.maxHp.max);
-    assert.ok(stats.power >= NPC_FIGHTER.power.min && stats.power < NPC_FIGHTER.power.max);
-  }
-});
-
-test('rollNpcStats は両端の値も出る', () => {
-  const hps = new Set();
-  for (let seed = 0; seed < 5000; seed++) hps.add(rollNpcStats(createRng(seed)).maxHp);
-  assert.ok(hps.has(NPC_FIGHTER.maxHp.min));
-  assert.ok(hps.has(NPC_FIGHTER.maxHp.max));
-});
-
-test('rollNpcStats は同じ種なら同じ値', () => {
-  assert.deepEqual(rollNpcStats(createRng(42)), rollNpcStats(createRng(42)));
 });
