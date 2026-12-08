@@ -507,6 +507,58 @@ export const RANKING_VIEW = Object.freeze({
 });
 
 /**
+ * 街の画面のランキングボード（右上の時刻の下、画面の右端に寄せた11人の順位の一覧）の数値。
+ * 単位はすべて論理座標のピクセル（arrowMs はミリ秒）。
+ * 値を変えるときに守る関係：
+ * ・時刻の下：top ≥ TOWN_HUD.margin + TOWN_HUD.clockTextSize（今 48 ≥ 40）。
+ * ・下端の案内の帯の上：top + 2 × padY + rowHeight × (NPC.count + 1) ≤ SCREEN.height − TOWN_HUD.hintBottom − TOWN_HUD.hintTextSize / 2 − TOWN_HUD.hintPad
+ *   （帯の上端。今 48 + 12 + 198 = 258 ≤ 480）。
+ * ・「1位になった！」の右：SCREEN.width − marginRight − width ≥ SCREEN.width / 2 + 4 × TOP_RANK_VIEW.textSize
+ *   （表示と縦の範囲が重なるので横で離す。今 794 ≥ 672）。
+ * ・行の中に収まる：markX + markSize < textX（今 16 < 22）、arrowX + arrowSize / 2 ≤ width − markX（今 138.5 ≤ 142）、
+ *   rowHeight ≥ textSize + 4・rowHeight ≥ markSize・rowHeight ≥ arrowSize（今 18 ≥ 17・8・9）。
+ *   文字（「11 BRUNO」が最も長い）は textX から arrowX − arrowSize / 2 の間に収まる幅の目安（今 約 107 の間に 約 70）。
+ * ・markColors は1色以上。arrowMs > 0。
+ * @type {{ marginRight: number, top: number, width: number, padY: number, rowHeight: number, textSize: number, markX: number, markSize: number, textX: number, arrowX: number, arrowSize: number, backColor: string, playerBandColor: string, markColors: ReadonlyArray<string>, arrowMs: number, arrowUpColor: string, arrowDownColor: string }}
+ */
+export const RANK_BOARD = Object.freeze({
+  /** 画面の右端からボードの右端までの距離（時刻の右端 TOWN_HUD.margin とそろえる）。 */
+  marginRight: 16,
+  /** ボードの上端の y。 */
+  top: 48,
+  /** ボードの幅。 */
+  width: 150,
+  /** 下地の上下の余白。 */
+  padY: 6,
+  /** 1行の高さ。 */
+  rowHeight: 18,
+  /** 「順位 名前」の文字の大きさ（太字）。 */
+  textSize: 13,
+  /** ファイト中の印の四角の左端の、ボードの左端からの距離。 */
+  markX: 8,
+  /** ファイト中の印の四角の一辺。 */
+  markSize: 8,
+  /** 文字の左端の、ボードの左端からの距離。 */
+  textX: 22,
+  /** 矢印の三角の中心の、ボードの左端からの距離。 */
+  arrowX: 134,
+  /** 矢印の三角の幅と高さ。 */
+  arrowSize: 9,
+  /** 下地の色と濃さ。 */
+  backColor: 'rgba(0, 0, 0, 0.55)',
+  /** プレイヤーの行の下地の帯の色。 */
+  playerBandColor: 'rgba(255, 225, 77, 0.22)',
+  /** ファイト中の印の色の並び。組の番号で順に選び、組が多ければくり返す。矢印の色（緑・赤）とまぎれない色にする。 */
+  markColors: Object.freeze(['#ff6ad5', '#4ab4ff', '#ffa53d', '#b48cff']),
+  /** 矢印を出しておく時間（ミリ秒）。街のシーンが進んでいる間だけ数える（js/view/rankArrows.js）。 */
+  arrowMs: 10000,
+  /** 上向きの矢印の色。 */
+  arrowUpColor: '#5cff7a',
+  /** 下向きの矢印の色。 */
+  arrowDownColor: '#ff5a5a',
+});
+
+/**
  * 街の上で NPC 同士が戦っているときの表示（頭上の HP バーと火花）の数値（ドット。街の倍率で描く）。
  * HP バーを順位と名前の札の上に出す関係：barLiftDots − barFrameDots ≥ NAMEPLATE_VIEW.liftDots + NAMEPLATE_VIEW.textSize / PIXEL.scale + 2
  * （今 42 − 1 = 41 ≥ 41）。
