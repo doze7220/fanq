@@ -7,6 +7,8 @@ import { createCoinExchange, startApproach } from '../js/rules/coinExchange.js';
 import { createPerson } from '../js/rules/people.js';
 import { TOWN_MAP } from '../js/rules/townMap.js';
 import {
+  AWAY_REASONS,
+  awayHours,
   PLACES,
   PLACE_STATUS,
   equipLiving,
@@ -164,7 +166,7 @@ test('モーテル：どの時間帯でも寝られ、sleepHours 時間後に戻
   assert.equal(late.hp, Math.min(100, 90 + Math.round(100 * LIVING.sleepHealRatio)));
 });
 
-test('暗転：24時間後ちょうどに戻り、モーテルの入口で HP 50%（スタミナの項目は作らない）。0枚なら1枚、3枚なら3枚のまま', () => {
+test('暗転：LIVING.knockoutHours 時間後ちょうどに戻り、モーテルの入口で HP 50%（スタミナの項目は作らない）。0枚なら1枚、3枚なら3枚のまま', () => {
   const broke = resident(1, { hp: 0, coins: 0 });
   const rich = resident(2, { hp: 0, coins: 3 });
   const town = townAt(12, [broke, rich]);
@@ -188,6 +190,55 @@ test('暗転：24時間後ちょうどに戻り、モーテルの入口で HP 50
   }
   assert.equal(broke.coins, COIN.wakeCoins);
   assert.equal(rich.coins, 3);
+});
+
+test('目覚めの1枚：0枚の人は暗転から戻ったときだけ COIN.wakeCoins 枚もらい、寝て戻る・食べて戻るでは0枚のまま。1枚の人は暗転から戻っても1枚のまま', () => {
+  const sleeper = atMotel(resident(1, { hp: 20, coins: 0 }));
+  const eater = atDiner(resident(2, { hp: 20, coins: 0 }));
+  const knocked = resident(3, { hp: 0, coins: 0 });
+  const one = resident(4, { hp: 0, coins: 1 });
+  const town = townAt(12, [sleeper, eater, knocked, one]);
+  assert.equal(startSleeping(town, sleeper), true);
+  assert.equal(startEating(town, eater), true);
+  knockOut(town, knocked);
+  knockOut(town, one);
+
+  town.clock.ms += hoursToMs(LIVING.eatHours);
+  returnDuePeople(town);
+  assert.equal(isAway(eater), false);
+  assert.equal(eater.coins, 0);
+  assert.equal(isAway(sleeper), true);
+
+  town.clock.ms += hoursToMs(LIVING.sleepHours);
+  returnDuePeople(town);
+  assert.equal(isAway(sleeper), false);
+  assert.equal(sleeper.coins, 0);
+  assert.equal(isAway(knocked), true);
+
+  town.clock.ms += hoursToMs(LIVING.knockoutHours);
+  returnDuePeople(town);
+  assert.equal(isAway(knocked), false);
+  assert.equal(knocked.coins, COIN.wakeCoins);
+  assert.equal(one.coins, 1);
+});
+
+test('awayHours：理由ごとに LIVING の数値を返し、知らない理由は Error。戻る時刻はその時間', () => {
+  assert.equal(awayHours(AWAY_REASONS.eat), LIVING.eatHours);
+  assert.equal(awayHours(AWAY_REASONS.sleep), LIVING.sleepHours);
+  assert.equal(awayHours(AWAY_REASONS.knockout), LIVING.knockoutHours);
+  assert.throws(() => awayHours('nap'), Error);
+
+  const eater = atDiner(resident(1));
+  const sleeper = atMotel(resident(2));
+  const fallen = resident(3, { hp: 0 });
+  const town = townAt(12, [eater, sleeper, fallen]);
+  const start = town.clock.ms;
+  startEating(town, eater);
+  startSleeping(town, sleeper);
+  knockOut(town, fallen);
+  assert.equal(eater.away.returnAt, start + hoursToMs(awayHours(AWAY_REASONS.eat)));
+  assert.equal(sleeper.away.returnAt, start + hoursToMs(awayHours(AWAY_REASONS.sleep)));
+  assert.equal(fallen.away.returnAt, start + hoursToMs(awayHours(AWAY_REASONS.knockout)));
 });
 
 test('いなくなるとき：見せている・見せられているオファーが取り消され、コインが動かない', () => {

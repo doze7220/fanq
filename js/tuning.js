@@ -396,7 +396,7 @@ export const BATTLE_VIEW = Object.freeze({
 export const COIN = Object.freeze({
   /** 開始時の所持コイン（枚。プレイヤーも NPC も）。 */
   startCoins: 10,
-  /** 所持コインが0枚の人がモーテルで目覚めたときにもらう枚数（枚）。 */
+  /** 所持コインが0枚の人が、暗転（ファイトで HP 0）から目覚めたときにもらう枚数（枚）。宿で寝て目覚めたとき・食べて戻ったときはもらわない。 */
   wakeCoins: 1,
   /** コインを見せられる横の距離（ドット）。showRangeDots + 2 * BATTLE.bodyHalfWidth <= SCREEN.width / BATTLE_VIEW.scale を守る（見せ合える二人が戦闘の映す範囲に収まる。今 48 + 10 = 58 <= 240）。 */
   showRangeDots: 48,

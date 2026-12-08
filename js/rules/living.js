@@ -14,7 +14,7 @@ import { walkPerson } from './people.js';
  *  - js/view/townHud.js の PLACE_HINTS
  *  - js/rules/npcRoutine.js の routineGoal・stepRoutine の着いたあとの分岐
  * 【いない理由を足すときの書き足す所】
- *  - js/rules/living.js の AWAY_REASONS・returnDuePeople の回復
+ *  - js/rules/living.js の AWAY_REASONS・awayHours・returnDuePeople の回復と目覚めの1枚
  *  - js/scenes/awayBlackout.js の AWAY_MESSAGES
  *
  * 街の引数 town は Town のうち map・clock・exchange・people だけを使う。
@@ -25,6 +25,20 @@ import { walkPerson } from './people.js';
  * @type {{ eat: 'eat', sleep: 'sleep', knockout: 'knockout' }}
  */
 export const AWAY_REASONS = Object.freeze({ eat: 'eat', sleep: 'sleep', knockout: 'knockout' });
+
+/**
+ * いない理由ごとの、いなくなるゲーム内の時間（時間）。
+ * いなくなる長さはここだけから求める（戻る時刻 startEating・startSleeping・knockOut も、暗転の一言 js/scenes/awayBlackout.js の AWAY_MESSAGES も）。
+ * @param {string} reason AWAY_REASONS の値
+ * @returns {number} eat：LIVING.eatHours、sleep：LIVING.sleepHours、knockout：LIVING.knockoutHours
+ * @throws {Error} 知らない理由のとき
+ */
+export function awayHours(reason) {
+  if (reason === AWAY_REASONS.eat) return LIVING.eatHours;
+  if (reason === AWAY_REASONS.sleep) return LIVING.sleepHours;
+  if (reason === AWAY_REASONS.knockout) return LIVING.knockoutHours;
+  throw new Error(`awayHours: 知らないいない理由です (${reason})`);
+}
 
 /**
  * 場所（建物）の値。map.entrances の鍵と同じ。
@@ -147,7 +161,7 @@ export function startEating(town, person) {
   goAway(town, person, {
     reason: AWAY_REASONS.eat,
     place: PLACES.diner,
-    returnAt: town.clock.ms + hoursToMs(LIVING.eatHours),
+    returnAt: town.clock.ms + hoursToMs(awayHours(AWAY_REASONS.eat)),
   });
   return true;
 }
@@ -165,7 +179,7 @@ export function startSleeping(town, person) {
   goAway(town, person, {
     reason: AWAY_REASONS.sleep,
     place: PLACES.motel,
-    returnAt: town.clock.ms + hoursToMs(LIVING.sleepHours),
+    returnAt: town.clock.ms + hoursToMs(awayHours(AWAY_REASONS.sleep)),
   });
   return true;
 }
@@ -195,12 +209,13 @@ export function knockOut(town, person) {
   goAway(town, person, {
     reason: AWAY_REASONS.knockout,
     place: PLACES.motel,
-    returnAt: town.clock.ms + hoursToMs(LIVING.knockoutHours),
+    returnAt: town.clock.ms + hoursToMs(awayHours(AWAY_REASONS.knockout)),
   });
 }
 
 /**
- * 戻る時刻になったいない人を戻す。戻す順は 位置 → 回復 → モーテルなら giveWakeCoin → away を null。
+ * 戻る時刻になったいない人を戻す。戻す順は 位置 → 回復 → 暗転から（knockout）なら giveWakeCoin → away を null。
+ * 目覚めの1枚を呼ぶかの判断（いなくなった理由で分ける）はここだけで行う。宿で寝て目覚めた・食べて戻ったときは呼ばない。
  * 暮らしで位置を直接入れるのはここだけ（ほかに人の位置を直接入れるのは、プレイヤーの戦闘の決着の後の書き戻し js/rules/townStage.js の placeAfterFight だけ。
  * どちらも立てる所に入れる）。入れる位置は map.entrances[place] の点、無ければいなくなった位置（プレイヤーの戦闘の knockOut の後は書き戻した後の位置）。
  * 回復は eat：eatHealRatio、sleep：sleepHealRatio、knockout：wakeHpRatio。
@@ -219,7 +234,7 @@ export function returnDuePeople(town) {
     if (away.reason === AWAY_REASONS.eat) healHp(person, LIVING.eatHealRatio);
     else if (away.reason === AWAY_REASONS.sleep) healHp(person, LIVING.sleepHealRatio);
     else if (away.reason === AWAY_REASONS.knockout) healHp(person, LIVING.wakeHpRatio);
-    if (away.place === PLACES.motel) giveWakeCoin(person);
+    if (away.reason === AWAY_REASONS.knockout) giveWakeCoin(person);
     person.away = null;
     returned.push(person);
   }

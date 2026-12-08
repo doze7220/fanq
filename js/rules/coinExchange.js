@@ -307,7 +307,7 @@ export function settleCoins(winner, loser) {
 
 /**
  * 目覚めの1枚。所持コインが0枚なら COIN.wakeCoins 枚もらう（1枚以上なら何もしない）。
- * 呼ぶのは js/rules/living.js の戻る処理（モーテルで目覚めたとき）だけ。
+ * 呼ぶのは js/rules/living.js の戻る処理（returnDuePeople）で、暗転から目覚めたとき（いなくなった理由が knockout）だけ。
  * @param {{coins: number}} person 目覚めた人
  * @returns {void}
  */
