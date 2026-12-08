@@ -5,14 +5,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLOCK, COIN, LIVING, NPC, NPC_SMARTS, PERSON, TERRITORY } from '../js/tuning.js';
-import { isInTerritory } from '../js/rules/territory.js';
+import { isInTerritory, mustReturnToTerritory } from '../js/rules/territory.js';
 import { NPC_NAMES, PLAYER_NAME } from '../js/rules/roster.js';
 import { TOWN_MAP, parseTownMap } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
 import { stageToTown } from '../js/rules/townStage.js';
 import { footRange } from '../js/rules/battleStage.js';
 import { playerStats } from '../js/rules/fighterStats.js';
-import { OFFER_PHASES, askedBy, showCoin, startApproach } from '../js/rules/coinExchange.js';
+import { OFFER_PHASES, approachingTo, askedBy, isEngaged, showCoin, startApproach } from '../js/rules/coinExchange.js';
 import { PERIODS, clockReading, periodOf, hoursToMs, periodStamp } from '../js/rules/clock.js';
 import { AWAY_REASONS, isAway, knockOut, msUntilReturn } from '../js/rules/living.js';
 import { rankOf, rankCount } from '../js/rules/ranking.js';
@@ -834,4 +834,74 @@ test('縄張り持ちは縄張りの外の相手（NPC・プレイヤー）に�
   const toPlayer = offerFrom(inPlayer.town, inPlayer.ace);
   assert.ok(toPlayer, '縄張りの中のプレイヤーに見せに行かない');
   assert.equal(toPlayer.to, inPlayer.town.player);
+});
+
+/**
+ * 縄張り持ちが「縄張りの外にいてよい理由」を持っているか。入口へ向かう（errand）・縄張りへ戻る途中か待ち（homing）・
+ * やり取りかファイトの途中（isEngaged）・見せに近づいている途中（approachingTo が null でない）のどれかなら真。
+ * @param {object} town 街の状態
+ * @param {object} npc 縄張り持ちの NPC
+ * @returns {boolean} 理由があれば真
+ */
+function hasReasonOutside(town, npc) {
+  return Boolean(npc.errand)
+    || Boolean(npc.homing)
+    || isEngaged(town.exchange, npc)
+    || approachingTo(town.exchange, npc) !== null;
+}
+
+test('通しの確かめ: 縄張り持ちは縄張りの外にいるとき、そのティックか1つ前のティックに外にいる理由があるか、行き先の手前で数ドット（arriveDots 以内）越えた1ティックだけであり、うろつきの行き先は新しく入るたびに縄張りの中', () => {
+  const dayTicks = Math.ceil(CLOCK.dayMs / CLOCK.fastForwardStepMs);
+  const ticks = dayTicks * 2;
+  let outsideChecked = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const town = createTown({ seed });
+    const keepers = town.people.slice(1).filter((p) => p.territory.keeper);
+    assert.equal(keepers.length, TERRITORY.rects.length);
+    /** 縄張り持ちごとの、1つ前のティックの後のうろつきの行き先（新しく入ったかを参照の違いで見る）。 */
+    const prevTarget = new Map(keepers.map((k) => [k, k.wander.target]));
+    /** 縄張り持ちごとの、1つ前のティックの後に外にいる理由（hasReasonOutside）があったか。 */
+    const prevReason = new Map(keepers.map((k) => [k, hasReasonOutside(town, k)]));
+    for (let t = 0; t < ticks; t += 1) {
+      stepTown(town, NONE, CLOCK.fastForwardStepMs);
+      for (const keeper of keepers) {
+        const target = keeper.wander.target;
+        const walkedTarget = prevTarget.get(keeper);
+        if (target !== null && target !== walkedTarget) {
+          assert.ok(
+            isInTerritory(town.map, town.territories[keeper.territory.index], target),
+            `seed ${seed} tick ${t} NPC ${keeper.id} の行き先 (${target.x}, ${target.y}) が縄張りの外`,
+          );
+        }
+        // いない間は行き先を持ち越さない（戻った最初のティックを例外で通さない）。
+        prevTarget.set(keeper, isAway(keeper) ? null : target);
+        const reason = hasReasonOutside(town, keeper);
+        const hadReason = prevReason.get(keeper);
+        // いない間は理由を持ち越さない（戻った最初のティックを1つ前の理由で通さない）。
+        prevReason.set(keeper, isAway(keeper) ? false : reason);
+        const outside = !isAway(keeper) && mustReturnToTerritory(town, keeper);
+        if (outside) {
+          outsideChecked += 1;
+          // 許すのは2つ。1つ目は1つ前のティックの理由（hadReason）：stepTown は stepRoutine を stepExchange・
+          // stepStreetFights より先に回すので、やり取りやファイトがこのティックで終わると、理由が無いまま
+          // （homing もまだ付かずに）外にいる1ティックが生まれる。次のティックには stepRoutine が homing を付ける。
+          // 2つ目の例外は「このティックに歩いていた行き先 walkedTarget（縄張りの中）の手前で止まり切れずに越えた分」だけ。
+          // 越えた大きさは最大で NPC.arriveDots（tuning.js の NPC.walkSpeed × fastForwardStepMs / 1000 ≤ 2 × NPC.arriveDots）。
+          // 軸のどちらかで差が arriveDots 以内、かつその軸を行き先の値にした点が縄張りの中なら許す。
+          const territory = town.territories[keeper.territory.index];
+          const overshoot = walkedTarget !== null && isInTerritory(town.map, territory, walkedTarget) && (
+            (Math.abs(keeper.x - walkedTarget.x) <= NPC.arriveDots
+              && isInTerritory(town.map, territory, { x: walkedTarget.x, y: keeper.y }))
+            || (Math.abs(keeper.y - walkedTarget.y) <= NPC.arriveDots
+              && isInTerritory(town.map, territory, { x: keeper.x, y: walkedTarget.y }))
+          );
+          assert.ok(
+            reason || hadReason || overshoot,
+            `seed ${seed} tick ${t} NPC ${keeper.id} が理由なく縄張りの外 (${keeper.x}, ${keeper.y})`,
+          );
+        }
+      }
+    }
+  }
+  assert.ok(outsideChecked > 0, '縄張りの外にいる縄張り持ちが一度も現れず、確かめられていない');
 });
