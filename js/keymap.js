@@ -37,7 +37,7 @@ export const BATTLE_KEYS = Object.freeze({
 export const DEBUG_KEYS = Object.freeze({
   /** 人の絵の一覧の出し入れ。 */
   poseGallery: 'KeyP',
-  /** 開発用の起動方法の戦闘で、決着の後に新しい相手と戦い直す。 */
+  /** 開発用の起動方法の戦闘で、決着の後に同じ相手ともう一度戦う。 */
   battleRetry: 'Enter',
 });
 
