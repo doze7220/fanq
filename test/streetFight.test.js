@@ -41,13 +41,21 @@ function openMap() {
 }
 
 /**
+ * 開けた地図の全体を覆う縄張りの四角を5つ作る（createTown に territoryRects として渡す）。
+ * @returns {{ colMin: number, colMax: number, rowMin: number, rowMax: number }[]} 地図全体の四角 5つ
+ */
+function wholeMapRects() {
+  return Array.from({ length: 5 }, () => ({ colMin: 0, colMax: 11, rowMin: 0, rowMax: 5 }));
+}
+
+/**
  * 開けた地図の街を作る。
  * @param {number} seed 乱数の種
  * @param {number} npcCount NPC の人数
  * @returns {object} 街の状態
  */
 function makeTown(seed, npcCount) {
-  return createTown({ seed, npcCount, map: openMap() });
+  return createTown({ seed, npcCount, map: openMap(), territoryRects: wholeMapRects() });
 }
 
 /**

@@ -4,7 +4,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOCK, COIN, LIVING, NPC, NPC_SMARTS, PERSON } from '../js/tuning.js';
+import { CLOCK, COIN, LIVING, NPC, NPC_SMARTS, PERSON, TERRITORY } from '../js/tuning.js';
+import { isInTerritory } from '../js/rules/territory.js';
 import { NPC_NAMES, PLAYER_NAME } from '../js/rules/roster.js';
 import { TOWN_MAP, parseTownMap } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
@@ -64,6 +65,15 @@ test('createTown: 人数は npcCount に従い、プレイヤーが先頭で pla
   assert.equal(createTown({ seed: 1, npcCount: 0 }).people.length, 1);
 });
 
+test('createTown: 本番の地図では、どの NPC も自分の縄張りの中に始まり、縄張りの数は TERRITORY.rects と同じ', () => {
+  const town = createTown({ seed: 1 });
+  assert.equal(town.territories.length, TERRITORY.rects.length);
+  for (const npc of town.people.slice(1)) {
+    const territory = town.territories[npc.territory.index];
+    assert.ok(isInTerritory(town.map, territory, npc), `NPC ${npc.id} が縄張り ${npc.territory.index} の外`);
+  }
+});
+
 test('同じ種の街は同じ入力で同じ動きになり、違う種では違う', () => {
   const a = createTown({ seed: 7 });
   const b = createTown({ seed: 7 });
@@ -116,13 +126,21 @@ function openMap() {
 }
 
 /**
+ * 開けた地図の全体を覆う縄張りの四角を5つ作る（小さな地図の街の createTown に territoryRects として渡す。どの NPC も地図のどこにでも置かれる）。
+ * @returns {{ colMin: number, colMax: number, rowMin: number, rowMax: number }[]} 地図全体の四角 5つ
+ */
+function wholeMapRects() {
+  return Array.from({ length: 5 }, () => ({ colMin: 0, colMax: 11, rowMin: 0, rowMax: 5 }));
+}
+
+/**
  * 開けた地図に NPC を作り、1人目をプレイヤーの右の見せられる距離に置く（プレイヤーは右向き）。
  * @param {number} [seed] 街の種（省略時は 5）
  * @param {number} [npcCount] NPC の数（省略時は 1）
  * @returns {object} 街の状態
  */
 function townWithNeighbor(seed = 5, npcCount = 1) {
-  const town = createTown({ seed, npcCount, map: openMap() });
+  const town = createTown({ seed, npcCount, map: openMap(), territoryRects: wholeMapRects() });
   const npc = town.people[1];
   npc.x = town.player.x + COIN.showRangeDots / 4;
   npc.y = town.player.y;
@@ -375,7 +393,7 @@ test('advanceTownClockInFight: 戦闘の外（playerStage が null）で呼ぶ�
 
 test('街で NPC が見せてくる流れ: 同じ種なら毎ティックのオファーと位置が同じで、少なくとも1回オファーができ、断った NPC はしばらく見せてこない', () => {
   const make = () => {
-    const town = createTown({ seed: 21, npcCount: 4, map: openMap() });
+    const town = createTown({ seed: 21, npcCount: 4, map: openMap(), territoryRects: wholeMapRects() });
     town.people.slice(1).forEach((p, i) => {
       p.x = town.player.x + 10 + i * 6;
       p.y = town.player.y;

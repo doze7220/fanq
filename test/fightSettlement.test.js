@@ -21,13 +21,21 @@ function openMap() {
 }
 
 /**
+ * 開けた地図の全体を覆う縄張りの四角を5つ作る（createTown に territoryRects として渡す）。
+ * @returns {{ colMin: number, colMax: number, rowMin: number, rowMax: number }[]} 地図全体の四角 5つ
+ */
+function wholeMapRects() {
+  return Array.from({ length: 5 }, () => ({ colMin: 0, colMax: 11, rowMin: 0, rowMax: 5 }));
+}
+
+/**
  * NPC 3人の街を作り、二人（from → to）の間に fighting のオファーを作る。
  * @param {number} fromIndex 見せる人の people の添字
  * @param {number} toIndex 見せられる人の people の添字
  * @returns {{ town: object, from: object, to: object, offer: object }} 街・二人・オファー
  */
 function townWithFight(fromIndex, toIndex) {
-  const town = createTown({ seed: 9, npcCount: 3, map: openMap() });
+  const town = createTown({ seed: 9, npcCount: 3, map: openMap(), territoryRects: wholeMapRects() });
   const from = town.people[fromIndex];
   const to = town.people[toIndex];
   const offer = {

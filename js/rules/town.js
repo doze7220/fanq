@@ -1,13 +1,14 @@
 /**
  * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・戦闘の間の時刻の進行・結果の受け取り。
  * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js、
- * ランキングは ranking.js、NPC ごとの値と人の名前は roster.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js、舞台と決着の後の街の位置は townStage.js に任せる。
+ * ランキングは ranking.js、縄張りは territory.js、NPC ごとの値と人の名前は roster.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js、舞台と決着の後の街の位置は townStage.js に任せる。
  */
-import { COIN, NPC, PERSON } from '../tuning.js';
+import { COIN, NPC, PERSON, TERRITORY } from '../tuning.js';
 import { createRng, nextSeed } from './rng.js';
 import { TOWN_MAP } from './townMap.js';
 import { createPerson, walkPerson } from './people.js';
 import { createWander, standCandidates } from './npcWander.js';
+import { createTerritories } from './territory.js';
 import { createClock, advanceClock } from './clock.js';
 import {
   equipLiving,
@@ -49,7 +50,8 @@ import { stageFromTown, placeAfterFight } from './townStage.js';
  *   wander?: import('./npcWander.js').Wander,
  *   away: (import('./living.js').AwayState|null),
  *   lastAteStamp: (number|null),
- *   errand?: (import('./npcRoutine.js').Errand|null)
+ *   errand?: (import('./npcRoutine.js').Errand|null),
+ *   territory?: { index: number, keeper: boolean }
  * }} TownPerson
  */
 
@@ -68,6 +70,7 @@ import { stageFromTown, placeAfterFight } from './townStage.js';
  * @property {TownPerson[]} people 全員の配列（プレイヤーが先頭）
  * @property {TownPerson} player プレイヤー（people[0] と同じオブジェクト。id 0・look 0）
  * @property {{ x: number, y: number }[]} candidates NPC の行き先の候補（standCandidates の結果。作るときに1回だけ求める）
+ * @property {import('./territory.js').Territory[]} territories 縄張り（TERRITORY.rects と同じ並び。作るときに createTerritories で1回だけ求める。判定・使い方は territory.js）
  * @property {import('./coinExchange.js').CoinExchange} exchange コインのやり取りの状態
  * @property {import('./clock.js').Clock} clock ゲーム内の時刻（進めるのは stepTown と advanceTownClockInFight だけ）
  * @property {import('./ranking.js').Ranking} ranking ランキング（変えるのは ranking.js の recordFight だけ。呼ぶのは settleFight だけ）
@@ -90,20 +93,29 @@ function equipFighter(person, stats) {
 /**
  * 街の状態を作る。プレイヤーは map.playerStart に置き（id は PLAYER_ID・名前は PLAYER_NAME。roster.js）、NPC は candidates から rng で引いた位置に置く（look・id は 1〜npcCount。npcIds の並び）。
  * 位置を引くループを先に回し、その後に戦う人の項目を足す（同じ種での NPC の位置を変えないため）。
- * NPC ごとの値（名前・見た目の番号・ステータス・頭のよさ）は roster.js の npcProfile だけから引く。乱数は NPC ごとに位置1回と癖3回（rollNpcStyle）。
+ * NPC ごとの値（名前・見た目の番号・ステータス・頭のよさ・縄張りの割り当て）は roster.js の npcProfile だけから引く。
+ * 縄張りは candidates を求めた直後に territory.js の createTerritories で1回だけ求めて town.territories に持ち、NPC の始めの位置は自分の縄張りの spots から引く（npc.territory に割り当てを入れる。縄張りの番号が縄張りの数以上なら Error）。
+ * 乱数は NPC ごとに位置1回（引く表が自分の縄張りの spots）と癖3回（rollNpcStyle）。
  * 最後に createRanking でランキングを作る。
- * @param {{ seed: number, npcCount?: number, map?: object }} init 乱数の種・NPC の人数（省略は NPC.count）・地図（省略は本番の地図）
+ * @param {{ seed: number, npcCount?: number, map?: object, territoryRects?: readonly object[] }} init 乱数の種・NPC の人数（省略は NPC.count）・地図（省略は本番の地図）・
+ *   縄張りの四角（省略は TERRITORY.rects。本番の地図以外の地図では、呼ぶ側が地図全体を覆う四角を5つ渡す）
  * @returns {Town} 作った街の状態
  */
-export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
+export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territoryRects = TERRITORY.rects }) {
   const rng = createRng(seed);
   const candidates = standCandidates(map);
+  const territories = createTerritories(map, candidates, territoryRects);
   const player = createPerson({ id: PLAYER_ID, x: map.playerStart.x, y: map.playerStart.y, look: 0 });
   const people = [player];
   for (const id of npcIds(npcCount)) {
-    const spot = candidates[rng.int(candidates.length)];
     const profile = npcProfile(id);
+    if (profile.territory.index >= territories.length) {
+      throw new Error(`createTown: NPC ${id} の縄張りの番号 ${profile.territory.index} が縄張りの数 ${territories.length} 以上`);
+    }
+    const spots = territories[profile.territory.index].spots;
+    const spot = spots[rng.int(spots.length)];
     const npc = createPerson({ id, x: spot.x, y: spot.y, look: profile.look });
+    npc.territory = profile.territory;
     npc.wander = createWander();
     people.push(npc);
   }
@@ -127,6 +139,7 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
     people,
     player,
     candidates,
+    territories,
     exchange: createCoinExchange(),
     clock: createClock(),
     ranking,
