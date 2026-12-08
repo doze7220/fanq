@@ -91,7 +91,7 @@ function equipFighter(person, stats) {
 }
 
 /**
- * 街の状態を作る。プレイヤーは map.playerStart に置き（id は PLAYER_ID・名前は PLAYER_NAME。roster.js）、NPC は candidates から rng で引いた位置に置く（look・id は 1〜npcCount。npcIds の並び）。
+ * 街の状態を作る。プレイヤーは map.playerStart に置き（id は PLAYER_ID・名前は PLAYER_NAME。roster.js）、NPC は自分の縄張りの spots から rng で引いた位置に置く（look・id は 1〜npcCount。npcIds の並び）。
  * 位置を引くループを先に回し、その後に戦う人の項目を足す（同じ種での NPC の位置を変えないため）。
  * NPC ごとの値（名前・見た目の番号・ステータス・頭のよさ・縄張りの割り当て）は roster.js の npcProfile だけから引く。
  * 縄張りは candidates を求めた直後に territory.js の createTerritories で1回だけ求めて town.territories に持ち、NPC の始めの位置は自分の縄張りの spots から引く（npc.territory に割り当てを入れる。縄張りの番号が縄張りの数以上なら Error）。

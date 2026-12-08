@@ -31,7 +31,7 @@ export function walkFrame(walked) {
 }
 
 /**
- * 人の状態から絵を選ぶ（ふつうの描き方とズームの描き方が使う、絵の選び方の唯一の場所）。
+ * 人の状態から、ふだんの絵（歩き・待機）を選ぶ（ふつうの描き方とズームの描き方が使う）。殴り合う絵は brawlPose.js が選び、drawPerson の pose で渡す。
  * moving なら歩き 'walk' のコマ walkFrame(walked)、止まっていれば待機 'idle' のコマ 0。
  * 街の上で戦っている人は、呼ぶ側が brawlPose（js/view/brawlPose.js）で選んで drawPerson の pose に渡す（ここでは選ばない）。
  * @param {{ moving: boolean, walked: number }} person 人の状態（読むだけ）
