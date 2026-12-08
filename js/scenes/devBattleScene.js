@@ -11,7 +11,8 @@ import { skyReading } from '../rules/daySky.js';
 import { createRng, randomSeed } from '../rules/rng.js';
 import { playerStats } from '../rules/fighterStats.js';
 import { rollNpcStyle } from '../rules/npcFighting.js';
-import { npcIdFromInitial, npcProfile } from '../rules/roster.js';
+import { PLAYER_ID, PLAYER_NAME, npcIds, npcIdFromInitial, npcProfile } from '../rules/roster.js';
+import { createRanking, rankOf } from '../rules/ranking.js';
 import { createBattleRecord, addBattleResult, battleRecordSummary } from '../rules/battleRecord.js';
 import { drawRetryHint } from '../view/battleHud.js';
 import { drawBattleRecord } from '../view/battleRecordView.js';
@@ -24,6 +25,7 @@ export class DevBattleScene extends BattleScene {
   /**
    * URL の頭文字で選んだ相手（街のその NPC と同じステータス・頭のよさ・見た目。癖は試合ごとに乱数）で戦闘のシーンを始める（`Engine` は使わない）。
    * 相手の ID は npcIdFromInitial、値は npcProfile から引く（ここで表を引き直さない）。
+   * 札の順位は街の最初の順位（相手は ACE が1…、プレイヤーは NPC.count + 1）で、最初のランキングは createRanking で作り rankOf で読む。
    * 決着したティックに結果を戦績へ足す（戦績の数を変えるのは addBattleResult だけ）。
    * 背景は決まった時刻（SKY.devBattleHour）の空を、作る時に1回だけ求めた読みで描く（時刻は進まない）。
    * 背景の矢印関数の中の this.skyPainter は描くとき（init の後）に読むので、super の前に作ってよい。
@@ -33,10 +35,17 @@ export class DevBattleScene extends BattleScene {
   constructor({ initial = null, record = createBattleRecord() } = {}) {
     const rng = createRng(randomSeed());
     const sky = skyReading(createClock(SKY.devBattleHour));
-    const profile = npcProfile(npcIdFromInitial(initial));
+    const id = npcIdFromInitial(initial);
+    const profile = npcProfile(id);
+    const player = { id: PLAYER_ID };
+    const ranking = createRanking([player, ...npcIds().map((npcId) => ({ id: npcId }))], player);
     super({
       fighters: [{ stats: playerStats() }, { stats: profile.stats }],
       looks: [0, profile.look],
+      nameplates: [
+        { rank: rankOf(ranking, PLAYER_ID), name: PLAYER_NAME, isPlayer: true },
+        { rank: rankOf(ranking, id), name: profile.name, isPlayer: false },
+      ],
       npcStyle: rollNpcStyle(rng, profile.smarts),
       seed: randomSeed(),
       onResult: (outcome) => addBattleResult(record, outcome.winner),

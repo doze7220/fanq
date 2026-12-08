@@ -111,6 +111,7 @@ export class TownScene extends Scene {
    * 戻りのズームのカメラは、endPlayerFight が位置を書き戻した後のプレイヤーの位置から求める（cameraPosition）。
    * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
    * 進めた後に1位の表示の部品へ今の順位を渡す。
+   * 戦闘の画面の札（順位と名前）は、戦闘を始めたときの順位から作って渡す（戦闘の間は変わらない）。
    * 戦闘の間は、戦闘のシーンがティックごとに渡す経過時間で街の時刻だけを進める（住民は動かさない）。
    * 戦闘の背景の空と時間帯の色合いは、ズームのつなぎが描くたびにその時刻から求める（空の描き方 skyPainter を借りて渡す）。
    * 呼ぶ場所は update の中だけ（シーンの操作を含むため）。
@@ -141,6 +142,7 @@ export class TownScene extends Scene {
         link,
         new BattleScene({
           ...fight.setup,
+          nameplates: [this.nameplateOf(this.town.player), this.nameplateOf(fight.opponent)],
           drawBackdrop: link.drawBackdrop,
           drawOverlay: link.drawOverlay,
           onTick: (dt) => advanceTownClockInFight(this.town, dt),

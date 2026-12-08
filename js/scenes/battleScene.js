@@ -21,6 +21,7 @@ export class BattleScene extends Scene {
    * @param {import('../rules/battle.js').FighterSetup[]} setup.fighters 二人の始まりの状態（0 がプレイヤー、1 が NPC）
    * @param {import('../rules/battleStage.js').BattleStage} [setup.stage] 戦闘の舞台（街から入ったときは beginPlayerFight が返したもの）。渡さないとき（開発用の起動方法）は createBattle の既定 standardStage()
    * @param {number[]} setup.looks 二人の見た目の番号（fighters と同じ順）
+   * @param {import('../view/nameplateView.js').Nameplate[]} setup.nameplates 二人の順位と名前（fighters と同じ順。順位は戦闘を始めたときの値で、戦闘の間は変わらない）
    * @param {import('../rules/npcFighting.js').NpcStyle} setup.npcStyle NPC の戦い方
    * @param {number} setup.seed NPC の戦い方の乱数の種
    * @param {function(import('../rules/battle.js').BattleOutcome): void} [setup.onResult] 結果の受け取り先。決着したティックに1回呼ぶ（update の中なので、受け取り先でシーンの操作をしてよい）。街から入ったときは街のシーンが渡す
@@ -28,11 +29,12 @@ export class BattleScene extends Scene {
    * @param {function(CanvasRenderingContext2D): void} [setup.drawBackdrop] 背景の描き方。街から入ったときは街のシーンがズームのつなぎの描き方（街並みの背景）を渡す。渡さないときは単色の空と床（drawBattleBackdrop）。開発用の起動方法は DevBattleScene が決まった時刻の空を描く背景を渡す
    * @param {?function(CanvasRenderingContext2D): void} [setup.drawOverlay] 二人の後・表示の前に重ねる描き方（時間帯の色合いなど）。渡さないときは重ねるものは無し
    */
-  constructor({ fighters, stage, looks, npcStyle, seed, onResult = () => {}, onTick = () => {}, drawBackdrop = drawBattleBackdrop, drawOverlay = null }) {
+  constructor({ fighters, stage, looks, nameplates, npcStyle, seed, onResult = () => {}, onTick = () => {}, drawBackdrop = drawBattleBackdrop, drawOverlay = null }) {
     super();
     this.fighterSetups = fighters;
     this.stage = stage;
     this.looks = looks;
+    this.nameplates = nameplates;
     this.npcStyle = npcStyle;
     this.seed = seed;
     this.onResult = onResult;
@@ -113,7 +115,7 @@ export class BattleScene extends Scene {
     this.fighterPainter.drawFighter(ctx, this.battle.fighters[0], { look: this.looks[0], nowMs });
     this.fighterPainter.drawFighter(ctx, this.battle.fighters[1], { look: this.looks[1], nowMs });
     if (this.drawOverlay !== null) this.drawOverlay(ctx);
-    drawBattleHud(ctx, this.battle);
+    drawBattleHud(ctx, this.battle, this.nameplates);
   }
 
   /**
