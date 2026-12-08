@@ -230,6 +230,53 @@ export const NPC_STYLE = Object.freeze({
 export const NPC_SMARTS = Object.freeze([0.8, 0.73, 0.67, 0.6, 0.53, 0.47, 0.4, 0.33, 0.27, 0.2]);
 
 /**
+ * 縄張りの数値。縄張りの持ち主は js/rules/territory.js。
+ * 守る関係：
+ *  - rects の各四角は地図の内側（0 ≤ colMin ≤ colMax < 地図の列数、行も同じ）。
+ *  - どの四角にも立てる点が1つ以上ある（js/rules/town.js の createTown が確かめ、無ければ Error）。
+ *  - 四角どうしは重なってよい。
+ * @type {{ rects: readonly Readonly<{ colMin: number, colMax: number, rowMin: number, rowMax: number }>[], homeRatio: number, homeRetryMs: number, homeMaxMs: number }}
+ */
+export const TERRITORY = Object.freeze({
+  /** 縄張りの四角（マスの列・行。両端を含む）。添字が縄張りの番号。0 右上・1 右下・2 左上・3 左下・4 中央。 */
+  rects: Object.freeze([
+    Object.freeze({ colMin: 31, colMax: 56, rowMin: 3, rowMax: 14 }),
+    Object.freeze({ colMin: 31, colMax: 56, rowMin: 18, rowMax: 30 }),
+    Object.freeze({ colMin: 3, colMax: 27, rowMin: 3, rowMax: 14 }),
+    Object.freeze({ colMin: 3, colMax: 27, rowMin: 18, rowMax: 30 }),
+    Object.freeze({ colMin: 19, colMax: 39, rowMin: 12, rowMax: 21 }),
+  ]),
+  /** 歩き回る NPC が、うろつきの行き先をねぐらの中の立てる点から選ぶ割合（0〜1）。 */
+  homeRatio: 0.5,
+  /** 縄張り持ちが縄張りへの道のりを求められない・歩き切れなかったとき、ふだんのうろつきで待ってから求め直すまでの時間（ミリ秒）。 */
+  homeRetryMs: 5000,
+  /** 縄張りへ戻る道のり1回で歩き続ける時間の上限（ミリ秒）。地図の端から端まで歩ける長さ（約 38 秒）より長くする。 */
+  homeMaxMs: 60000,
+});
+
+/**
+ * NPC ごとの縄張りの割り当て。添字 0 が ID 1（ACE）…添字 9 が ID 10（JOE）。引くのは js/rules/roster.js の npcProfile だけ。
+ * index は TERRITORY.rects の添字、keeper が真なら縄張り持ち（縄張りの中だけを歩く）・偽なら歩き回る NPC（ねぐらを持ち街の全域を歩く）。
+ * 守る関係：
+ *  - 長さは js/rules/roster.js の NPC_NAMES・NPC_SMARTS と同じ（10）。
+ *  - index は TERRITORY.rects の長さ未満。
+ *  - 1か所に縄張り持ち1人と歩き回る NPC 1人。
+ * @type {readonly Readonly<{ index: number, keeper: boolean }>[]}
+ */
+export const NPC_TERRITORIES = Object.freeze([
+  Object.freeze({ index: 0, keeper: true }),
+  Object.freeze({ index: 1, keeper: true }),
+  Object.freeze({ index: 2, keeper: true }),
+  Object.freeze({ index: 3, keeper: true }),
+  Object.freeze({ index: 4, keeper: true }),
+  Object.freeze({ index: 0, keeper: false }),
+  Object.freeze({ index: 1, keeper: false }),
+  Object.freeze({ index: 2, keeper: false }),
+  Object.freeze({ index: 3, keeper: false }),
+  Object.freeze({ index: 4, keeper: false }),
+]);
+
+/**
  * NPC の頭の働きの数値。js/rules/npcFighting.js の npcMind が、{ dull, sharp }（頭のよさ 0 と 1 のときの値）の項目を dull + (sharp − dull) × smarts で直線に換算する。
  * 値を変えるときは次の関係を守る。
  *  - reactionMs.dull >= reactionMs.sharp >= reactionFloorMs（頭のよさが最も高くても人の反応より速くしない。今 350 ≥ 250 ≥ 250）。
@@ -562,7 +609,7 @@ export const RANK_BOARD = Object.freeze({
  * 街の上で NPC 同士が戦っているときの表示（頭上の HP バーと火花）の数値（ドット。街の倍率で描く）。
  * HP バーを順位と名前の札の上に出す関係：barLiftDots − barFrameDots ≥ NAMEPLATE_VIEW.liftDots + NAMEPLATE_VIEW.textSize / PIXEL.scale + 2
  * （今 42 − 1 = 41 ≥ 41）。
- * @type {{ barWidthDots: number, barHeightDots: number, barLiftDots: number, sparkMs: number, sparkDots: number, sparkLiftDots: number, barFrameDots: number }}
+ * @type {{ barWidthDots: number, barHeightDots: number, barLiftDots: number, sparkMs: number, sparkDots: number, sparkLiftDots: number, barFrameDots: number, brawlPoses: readonly string[], brawlPoseMs: number, brawlSideShift: number }}
  */
 export const STREET_FIGHT_VIEW = Object.freeze({
   /** HP バーの幅（ドット）。 */
@@ -579,6 +626,15 @@ export const STREET_FIGHT_VIEW = Object.freeze({
   sparkLiftDots: 18,
   /** HP バーの枠の太さ（ドット。バーの外側にこの分だけ広げて描く）。 */
   barFrameDots: 1,
+  /**
+   * 殴り合う絵の並び（PERSON_POSES の鍵。1コマの絵だけ。歩き 'walk' は入れない）。
+   * js/view/brawlPose.js が試合の経過時間で順に選ぶ。長さは1以上。
+   */
+  brawlPoses: Object.freeze(['attack', 'idle', 'straight', 'idle']),
+  /** 殴り合う絵を1つ出しておく時間（ミリ秒。試合の経過時間で数える）。0 より大きくする。 */
+  brawlPoseMs: 250,
+  /** 組の中の添字 1 の人の絵の並びをずらすコマ数。初期値 1 では片方がパンチの間、もう片方は待機になり交互に打ち合って見える。 */
+  brawlSideShift: 1,
 });
 
 /**
