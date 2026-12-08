@@ -17,8 +17,8 @@ import {
   advanceTownClockInFight,
 } from '../rules/town.js';
 import { markOf, askedBy } from '../rules/coinExchange.js';
-import { rankOf, rankCount } from '../rules/ranking.js';
-import { streetFighters } from '../rules/streetFight.js';
+import { rankOf, rankCount, rankingEntries } from '../rules/ranking.js';
+import { streetFighters, streetFightPairs } from '../rules/streetFight.js';
 import { isAway, placeStatus } from '../rules/living.js';
 import { periodOf, clockReading } from '../rules/clock.js';
 import { fastForwardWhileAway } from '../rules/fastForward.js';
@@ -33,6 +33,8 @@ import { drawDayTint } from '../view/dayTint.js';
 import { drawStreetFighter } from '../view/streetFightView.js';
 import { drawNameplate } from '../view/nameplateView.js';
 import { TopRankBanner } from '../view/topRankBanner.js';
+import { RankArrows } from '../view/rankArrows.js';
+import { drawRankBoard } from '../view/rankBoardView.js';
 import { drawTownHud, drawRank, drawCoinAnswerHint, drawClock, drawPlaceHint } from '../view/townHud.js';
 import { BattleScene } from './battleScene.js';
 import { fadeToTown } from './fadeTransition.js';
@@ -50,7 +52,7 @@ const BACKDROP_COLOR = '#000';
  */
 export class TownScene extends Scene {
   /**
-   * 街の状態と、街・人・頭上の印・1位の表示（TopRankBanner）・空（SkyPainter。戦闘とズームの背景に使う。街の画面には描かない）の描画の部品を作る（焼き付けは Engine.start の後のここで作る）。
+   * 街の状態と、街・人・頭上の印・1位の表示（TopRankBanner）・ランキングボードの矢印（RankArrows。始めの順位を渡すので始めは誰にも付かない）・空（SkyPainter。戦闘とズームの背景に使う。街の画面には描かない）の描画の部品を作る（焼き付けは Engine.start の後のここで作る）。
    * @returns {void}
    */
   init() {
@@ -63,6 +65,7 @@ export class TownScene extends Scene {
     this.coinMarkPainter = new CoinMarkPainter();
     this.skyPainter = new SkyPainter();
     this.topRankBanner = new TopRankBanner(this.playerRank());
+    this.rankArrows = new RankArrows(rankingEntries(this.town.ranking));
   }
 
   /**
@@ -110,7 +113,8 @@ export class TownScene extends Scene {
    * プレイヤーがいなければ（HP が0）暗いまま渡す暗転（fadeToTown）で、いれば zoomToTown で街へ戻る。
    * 戻りのズームのカメラは、endPlayerFight が位置を書き戻した後のプレイヤーの位置から求める（cameraPosition）。
    * 街を進めるときは、カメラから求めた画面に映る範囲 view を渡し（NPC 同士のファイトを画面の中で見せるか決めるため）、
-   * 進めた後に1位の表示の部品へ今の順位を渡す。
+   * 進めた後に1位の表示の部品と矢印の部品へ今の順位を渡す。
+   * 矢印の部品はここ（街のシーンが最前面の間）だけで進める。ランキング画面・ズーム・戦闘・勝敗を見せる間・暗転が上に積まれている間と、プレイヤーがいなくて暗転を積むティックは呼ばれないので、残り時間は減らず、再び進んだ最初のティックで積まれる前と後の順位の差が矢印になる。
    * 戦闘の画面の札（順位と名前）は、戦闘を始めたときの順位から作って渡す（戦闘の間は変わらない）。
    * 戦闘の間は、戦闘のシーンがティックごとに渡す経過時間で街の時刻だけを進める（住民は動かさない）。
    * 戦闘の背景の空と時間帯の色合いは、ズームのつなぎが描くたびにその時刻から求める（空の描き方 skyPainter を借りて渡す）。
@@ -128,6 +132,7 @@ export class TownScene extends Scene {
     stepTown(this.town, moveInput((code) => Engine.isKeyDown(code)), dt, view);
     const fight = beginPlayerFight(this.town);
     this.topRankBanner.update(this.playerRank(), dt);
+    this.rankArrows.update(rankingEntries(this.town.ranking), dt);
     if (fight !== null) {
       const link = createZoomLink({
         town: this.town,
@@ -154,6 +159,31 @@ export class TownScene extends Scene {
         }),
       );
     }
+  }
+
+  /**
+   * ランキングボードの行の材料を作る。順位は ranking.js の rankingEntries、組は streetFight.js の streetFightPairs、矢印は rankArrows の arrowOf で読む（ここで数え直さない）。
+   * いない人も今の順位で並ぶ（印は付かない）。
+   * @returns {import('../view/rankBoardView.js').RankBoardRow[]} 1位から順の行
+   */
+  rankBoardRows() {
+    const { ranking, people, player } = this.town;
+    const byId = new Map(people.map((person) => [person.id, person]));
+    const pairOf = new Map();
+    streetFightPairs(this.town).forEach(([a, b], i) => {
+      pairOf.set(a, i);
+      pairOf.set(b, i);
+    });
+    return rankingEntries(ranking).map((entry) => {
+      const person = byId.get(entry.id);
+      return {
+        rank: entry.rank,
+        name: person === undefined ? '' : person.name,
+        isPlayer: entry.id === player.id,
+        fightMark: pairOf.has(entry.id) ? pairOf.get(entry.id) : null,
+        arrow: this.rankArrows.arrowOf(entry.id),
+      };
+    });
   }
 
   /**
@@ -192,8 +222,8 @@ export class TownScene extends Scene {
   /**
    * 主レイヤーに、床 → 立て看板（足元の y の順。いない人は除く）→ 屋根 → 頭上の印（街の上で戦っている人はコインの代わりに HP バーと火花）→ 時間帯の色合い →
    * 頭上の順位と名前（いない人を除く全員。街の上で戦っている二人も。時間帯の色合いの後なので夜も暗くならない）→
-   * 表示（HP・順位・時刻）→ 案内（コインを見せられていれば受ける／断る、そうでなく入口にいれば入口の案内）→ 1位の表示の順で描く。状態は変えない。
-   * ズームの間は、上に積まれたズームのシーンが全面を描くので、ここで描いた札は見えない。
+   * 表示（HP・順位・時刻）→ ランキングボード（時間帯の色合いの後なので夜も暗くならない）→ 案内（コインを見せられていれば受ける／断る、そうでなく入口にいれば入口の案内）→ 1位の表示の順で描く。状態は変えない。
+   * 戦闘・ズームの間は、上に積まれたシーンが全面を描くので、ここで描いた札とボードは見えない。
    * @param {CanvasRenderingContext2D} ctx 論理座標で描ける描画コンテキスト
    * @param {string} layer 描画対象のレイヤー名
    * @returns {void}
@@ -230,6 +260,7 @@ export class TownScene extends Scene {
     drawTownHud(ctx, player);
     drawRank(ctx, this.playerRank(), rankCount(this.town.ranking));
     drawClock(ctx, clockReading(this.town.clock), period);
+    drawRankBoard(ctx, this.rankBoardRows());
     if (askedBy(this.town.exchange, player) !== null) {
       drawCoinAnswerHint(ctx);
     } else {
