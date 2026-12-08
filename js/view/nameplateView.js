@@ -10,7 +10,7 @@ import { NAMEPLATE_VIEW, PIXEL } from '../tuning.js';
  */
 
 /**
- * 札の文字（「順位 名前」。例 `3 COLT`）を作る。形はここだけで決める（戦闘の表示 battleHud.js も使う）。
+ * 札の文字（「順位 名前」。例 `3 COLT`）を作る。形はここだけで決める（戦闘の表示 battleHud.js とランキングボード rankBoardView.js も使う）。
  * @param {number} rank 順位（1 から）
  * @param {string} name 名前
  * @returns {string} 札の文字
