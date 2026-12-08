@@ -81,12 +81,22 @@ function msOfDayOf(clock) {
 }
 
 /**
+ * その時刻が何日目かを返す（0日目の 0:00 から数えて0始まり。0:00 ちょうどは新しい日）。日付はここだけで求める（ほかで CLOCK.dayMs で割って数え直さない）。
+ * 日付が変わったかは、この値が違うかで見る（たとえば、覚えておいた値と今の値を比べる）。
+ * @param {Clock} clock 時刻
+ * @returns {number} 日（0始まりの整数）
+ */
+export function dayOf(clock) {
+  return Math.floor(clock.ms / CLOCK.dayMs);
+}
+
+/**
  * 時刻の読み（日・時・分）を返す。丸め（10分刻みなど）は表示の側で行う。
  * @param {Clock} clock 時刻
  * @returns {{ day: number, hour: number, minute: number }} 日（0始まり）・時（0〜23）・分（0〜59）
  */
 export function clockReading(clock) {
-  const day = Math.floor(clock.ms / CLOCK.dayMs);
+  const day = dayOf(clock);
   const msOfDay = clock.ms - day * CLOCK.dayMs;
   const hour = Math.floor(msOfDay / HOUR_MS);
   const minute = Math.floor((msOfDay - hour * HOUR_MS) / (HOUR_MS / 60));

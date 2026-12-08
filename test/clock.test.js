@@ -9,6 +9,7 @@ import {
   advanceClock,
   hoursToMs,
   clockReading,
+  dayOf,
   periodOf,
   periodStamp,
   nearestPeriodBoundary,
@@ -47,6 +48,19 @@ test('経過時間から時刻を読む', () => {
   assert.deepEqual(clockReading(c), { day: 0, hour: 7, minute: 30 });
   advanceClock(c, CLOCK.dayMs);
   assert.deepEqual(clockReading(c), { day: 1, hour: 7, minute: 30 });
+});
+
+test('dayOf: 0日目から数えた日。0:00 ちょうどで新しい日・clockReading の day と同じ', () => {
+  const c = createClock(0);
+  assert.equal(dayOf(c), 0);
+  advanceClock(c, CLOCK.dayMs - 1);
+  assert.equal(dayOf(c), 0);
+  advanceClock(c, 1);
+  assert.equal(dayOf(c), 1);
+  assert.equal(dayOf({ ms: CLOCK.dayMs * 3 + HOUR_MS }), 3);
+  for (const ms of [0, 1, HOUR_MS * 7.5, CLOCK.dayMs - 1, CLOCK.dayMs, CLOCK.dayMs * 2 + HOUR_MS * 13]) {
+    assert.equal(dayOf({ ms }), clockReading({ ms }).day);
+  }
 });
 
 test('時間帯の区切りの境目', () => {
