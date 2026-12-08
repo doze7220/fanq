@@ -27,24 +27,16 @@
  */
 
 /**
- * 人のステータスの合計（最大HP＋攻撃力）。最初の並べ方だけに使う。
- * @param {{ stats: { maxHp: number, power: number } }} person 人
- * @returns {number} 合計
- */
-function statsTotal(person) {
-  return person.stats.maxHp + person.stats.power;
-}
-
-/**
- * 最初のランキングを作る。プレイヤー以外をステータスの合計の高い順（同じなら id の小さい順）に並べ、最後にプレイヤーを置く。
+ * 最初のランキングを作る。プレイヤー以外を id の小さい順（ACE が1位）に並べ、最後にプレイヤーを置く。
  * 勝ち数・負け数は全員 0。
- * @param {Array<{ id: number, stats: { maxHp: number, power: number } }>} people 人の配列（プレイヤーを含んでよい）
+ * 最初の並べ方（ID 順＝ACE が1位）はここだけで決める。開発用の戦闘の順位も、これで作ったランキングを `rankOf` で読む。
+ * @param {Array<{ id: number }>} people 人の配列（プレイヤーを含んでよい。並びは順位に影響しない）
  * @param {{ id: number }} player プレイヤー
  * @returns {Ranking} 新しいランキング
  */
 export function createRanking(people, player) {
   const npcs = people.filter((p) => p.id !== player.id);
-  npcs.sort((a, b) => statsTotal(b) - statsTotal(a) || a.id - b.id);
+  npcs.sort((a, b) => a.id - b.id);
   const order = npcs.map((p) => p.id);
   order.push(player.id);
   /** @type {Record<number, FightRecord>} */
