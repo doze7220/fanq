@@ -233,6 +233,17 @@ export const NPC_STYLE = Object.freeze({
 });
 
 /**
+ * NPC ごとの頭のよさ（0〜1）。添字 0 が ID 1（ACE）…添字 9 が ID 10（JOE）。引くのは js/rules/roster.js の npcProfile だけ。
+ * 値を変えるときは次の関係を守る。
+ *  - ID 順に下がっていく（前の値 > 次の値。ACE が一番賢く JOE が一番鈍い）。
+ *  - 各値は 0 以上 1 以下。
+ *  - 長さは js/rules/roster.js の NPC_NAMES と同じ（10）で NPC.count 以上。
+ *  - 目安：JOE（0.2）はプレイヤーが楽に勝てる、ACE（0.8）はプレイヤーが気を抜くと負ける。
+ * @type {readonly number[]}
+ */
+export const NPC_SMARTS = Object.freeze([0.8, 0.73, 0.67, 0.6, 0.53, 0.47, 0.4, 0.33, 0.27, 0.2]);
+
+/**
  * NPC の頭の働きの数値。js/rules/npcFighting.js の npcMind が、{ dull, sharp }（頭のよさ 0 と 1 のときの値）の項目を dull + (sharp − dull) × smarts で直線に換算する。
  * 値を変えるときは次の関係を守る。
  *  - reactionMs.dull >= reactionMs.sharp >= reactionFloorMs（頭のよさが最も高くても人の反応より速くしない。今 350 ≥ 250 ≥ 250）。

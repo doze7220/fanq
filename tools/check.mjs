@@ -44,6 +44,7 @@
  *  - 所持コインの増減（settleCoins・giveWakeCoin）とファイトを受ける条件の判定（canAcceptFight）（js/rules/coinExchange.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 時刻と時間帯の判定（js/rules/clock.js）と、HP の街での回復といない状態（js/rules/living.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 順位と勝ち数・負け数（js/rules/ranking.js の recordFight）とファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
+ *  - NPC ごとの値と人の名前の表（js/rules/roster.js の npcProfile・NPC_NAMES）の持ち主の外での表の引き方: 名前は文字列の表で語として見分けられず、頭のよさの表（NPC_SMARTS）の語だけを見ても名前・ステータスの引き直しを拾えないため。監査で見る。
  *  - 乱数: Math['random'] のような括弧の書き方・Math の別名を経由した呼び出し・crypto 以外の名前を経由した getRandomValues。
  *  - キーコード: FORBIDDEN_LITERALS の形に入れていないキーコード（記号のキー Comma・Slash や Home・Delete など、別の意味の語と見分けにくいもの）、KeyboardEvent.key の形の値（'a'・' ' など、1文字の文字列と見分けられない）、組み立てた文字列・${} を含むテンプレート。別の意味でたまたま同じ文字列（例: 表示の文字 'Enter'）を書いた場合は違反になる。
  *  - 名前の値の直書き: 組み立てた文字列、タグ付きテンプレート（集めず、違反にもしない）、名前の値の置き場（js/names.js）の三項演算子の値（名前の値として集めない）、oz/ と test/。別の意味でたまたま同じ文字列を書いた場合は違反になる。

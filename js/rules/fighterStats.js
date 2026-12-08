@@ -1,4 +1,7 @@
-/** 責務: 戦う人のステータス（最大HP・攻撃力）の形と、プレイヤーの決まった値・NPC の乱数からの作成。 */
+/**
+ * 責務: 戦う人のステータス（最大HP・攻撃力）の形と、プレイヤー・NPC の決まった値からの作成。
+ * NPC の乱数からの作成（rollNpcStats）は移行中の旧い口で、残してある。
+ */
 import { PLAYER_FIGHTER, NPC_FIGHTER } from '../tuning.js';
 
 /**
@@ -13,6 +16,15 @@ import { PLAYER_FIGHTER, NPC_FIGHTER } from '../tuning.js';
  * @returns {FighterStats} プレイヤーのステータス
  */
 export function playerStats() {
+  return { maxHp: PLAYER_FIGHTER.maxHp, power: PLAYER_FIGHTER.power };
+}
+
+/**
+ * NPC のステータスを作る。全員プレイヤーと同じ値の写し（PLAYER_FIGHTER）。乱数を引かない。
+ * NPC ごとに使うときは js/rules/roster.js の npcProfile を通す。
+ * @returns {FighterStats} NPC のステータス
+ */
+export function npcStats() {
   return { maxHp: PLAYER_FIGHTER.maxHp, power: PLAYER_FIGHTER.power };
 }
 

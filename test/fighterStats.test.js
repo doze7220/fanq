@@ -1,7 +1,7 @@
 /** 責務: 戦う人のステータス（js/rules/fighterStats.js）の値・幅・再現性を確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { playerStats, rollNpcStats } from '../js/rules/fighterStats.js';
+import { playerStats, npcStats, rollNpcStats } from '../js/rules/fighterStats.js';
 import { createRng } from '../js/rules/rng.js';
 import { PLAYER_FIGHTER, NPC_FIGHTER } from '../js/tuning.js';
 
@@ -17,6 +17,15 @@ test('playerStats は { maxHp, power } だけで PLAYER_FIGHTER と同じ値、�
   assert.equal(PLAYER_FIGHTER.maxHp, originalHp);
   assert.equal(PLAYER_FIGHTER.power, originalPower);
   assert.equal(playerStats().maxHp, originalHp);
+});
+
+test('npcStats は playerStats と同じ値で、鍵は maxHp・power だけ、呼ぶたびに別のオブジェクト', () => {
+  const stats = npcStats();
+  assert.deepEqual(Object.keys(stats).sort(), ['maxHp', 'power']);
+  assert.deepEqual(stats, playerStats());
+  assert.notEqual(npcStats(), npcStats());
+  stats.maxHp += 1;
+  assert.equal(npcStats().maxHp, PLAYER_FIGHTER.maxHp);
 });
 
 test('rollNpcStats は NPC_FIGHTER の幅に収まり、鍵は maxHp・power だけで、maxHp は整数', () => {
