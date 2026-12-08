@@ -410,11 +410,13 @@ export const ZOOM = Object.freeze({
 
 /**
  * 人の頭上のコインと断った印の表示の数値。
+ * 順位と名前の札の上に出す関係：markLiftDots ≥ NAMEPLATE_VIEW.liftDots + NAMEPLATE_VIEW.textSize / PIXEL.scale + 2
+ * （今 34 + 5 + 2 = 41 ≤ 41）。
  * @type {{ markLiftDots: number }}
  */
 export const COIN_VIEW = Object.freeze({
-  /** 足元から印の下端までの高さ（ドット）。人の絵が 32 ドットなのでそれより少し上。 */
-  markLiftDots: 34,
+  /** 足元から印の下端までの高さ（ドット）。人の絵が 32 ドットで、その上の順位と名前の札よりさらに上。 */
+  markLiftDots: 41,
 });
 
 /**
@@ -502,6 +504,8 @@ export const RANKING_VIEW = Object.freeze({
 
 /**
  * 街の上で NPC 同士が戦っているときの表示（頭上の HP バーと火花）の数値（ドット。街の倍率で描く）。
+ * HP バーを順位と名前の札の上に出す関係：barLiftDots − barFrameDots ≥ NAMEPLATE_VIEW.liftDots + NAMEPLATE_VIEW.textSize / PIXEL.scale + 2
+ * （今 42 − 1 = 41 ≥ 41）。
  * @type {{ barWidthDots: number, barHeightDots: number, barLiftDots: number, sparkMs: number, sparkDots: number, sparkLiftDots: number, barFrameDots: number }}
  */
 export const STREET_FIGHT_VIEW = Object.freeze({
@@ -510,7 +514,7 @@ export const STREET_FIGHT_VIEW = Object.freeze({
   /** HP バーの高さ（ドット）。 */
   barHeightDots: 2,
   /** 足元から HP バーの下端までの高さ（ドット）。 */
-  barLiftDots: 38,
+  barLiftDots: 42,
   /** 当たりの火花を出しておく時間（ミリ秒。試合の経過時間で数える）。 */
   sparkMs: 300,
   /** 火花の四角の1辺（ドット）。 */
@@ -519,6 +523,27 @@ export const STREET_FIGHT_VIEW = Object.freeze({
   sparkLiftDots: 18,
   /** HP バーの枠の太さ（ドット。バーの外側にこの分だけ広げて描く）。 */
   barFrameDots: 1,
+});
+
+/**
+ * 街の画面の人の頭上の順位と名前の札（「3 COLT」）の表示の数値。
+ * 文字の大きさと縁取りは論理座標のピクセル、高さは街のドット。
+ * COIN_VIEW・STREET_FIGHT_VIEW の高さは、この札の上に来るように決める（それぞれの JSDoc の関係を守る）。
+ * @type {{ textSize: number, liftDots: number, outlineWidth: number, textColor: string, playerTextColor: string, outlineColor: string }}
+ */
+export const NAMEPLATE_VIEW = Object.freeze({
+  /** 文字の大きさ（論理座標のピクセル）。 */
+  textSize: 10,
+  /** 足元から文字の下端（基準線）までの高さ（ドット）。人の絵が 32 ドット。 */
+  liftDots: 34,
+  /** 文字の縁取りの太さ（論理座標のピクセル）。 */
+  outlineWidth: 3,
+  /** NPC の文字の色。 */
+  textColor: '#ffffff',
+  /** プレイヤーの文字の色。 */
+  playerTextColor: '#ffe14d',
+  /** 縁取りの色。 */
+  outlineColor: '#000000',
 });
 
 /**
