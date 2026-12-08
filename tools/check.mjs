@@ -43,6 +43,7 @@
  *  - NPC が相手について知ること（js/rules/npcSight.js）の持ち主の外での読み取り（NPC の手の選び方などで、判断のために相手の戦う人の状態を直接読むこと）: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 所持コインの増減（settleCoins・giveWakeCoin）とファイトを受ける条件の判定（canAcceptFight）（js/rules/coinExchange.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 時刻と時間帯の判定（js/rules/clock.js）と、HP の街での回復といない状態（js/rules/living.js）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
+ *  - 縄張り（js/rules/territory.js）の持ち主の外での判定（点が縄張りの四角に入るかの計算・縄張りの中の立てる点の求め直し）: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - 順位と勝ち数・負け数（js/rules/ranking.js の recordFight）とファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - NPC ごとの値と人の名前の表（js/rules/roster.js の npcProfile・NPC_NAMES）の持ち主の外での表の引き方: 名前は文字列の表で語として見分けられず、頭のよさの表（NPC_SMARTS）の語だけを見ても名前・ステータスの引き直しを拾えないため。監査で見る。
  *  - 乱数: Math['random'] のような括弧の書き方・Math の別名を経由した呼び出し・crypto 以外の名前を経由した getRandomValues。
