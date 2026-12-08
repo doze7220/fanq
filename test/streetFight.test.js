@@ -11,7 +11,7 @@ import { OFFER_PHASES, isEngaged, considerChallenge, considerChallengesAmong } f
 import { AWAY_REASONS, isAway, knockOut } from '../js/rules/living.js';
 import { rankOf } from '../js/rules/ranking.js';
 import { runAutoBattle } from '../js/rules/battleAuto.js';
-import { startStreetFights, stepStreetFights, streetFighters } from '../js/rules/streetFight.js';
+import { startStreetFights, stepStreetFights, streetFighters, streetFightPairs } from '../js/rules/streetFight.js';
 import { stageFromTown, townFacingAt } from '../js/rules/townStage.js';
 
 /**
@@ -240,6 +240,42 @@ test('戦っている間、二人は歩かず、ほかの人のやり取りの�
   }
   assert.equal(town.streetFights.length, 0, '決着していない');
   assert.equal(town.exchange.offers.includes(offer), false);
+});
+
+test('streetFightPairs: 画面の中で始まった NPC 同士のファイトの二人が1組として読め、決着すると読めなくなる', () => {
+  const town = makeTown(11, 3);
+  const { from, to } = addAccepted(town, 1, 2);
+  assert.deepEqual(streetFightPairs(town), []);
+  startStreetFights(town, WHOLE_VIEW);
+  assert.deepEqual(streetFightPairs(town), [[from.id, to.id]]);
+  let ticks = 0;
+  while (town.streetFights.length > 0 && ticks < 3000) {
+    stepStreetFights(town, DT);
+    ticks += 1;
+  }
+  assert.equal(town.streetFights.length, 0, '決着していない');
+  assert.deepEqual(streetFightPairs(town), []);
+});
+
+test('streetFightPairs: 2組が戦っていれば別々の組として始まった順に読める', () => {
+  const town = makeTown(11, 4);
+  const first = addAccepted(town, 1, 2);
+  const second = addAccepted(town, 3, 4);
+  second.from.y = 70;
+  second.to.y = 70;
+  startStreetFights(town, WHOLE_VIEW);
+  assert.equal(town.streetFights.length, 2);
+  assert.deepEqual(streetFightPairs(town), [
+    [first.from.id, first.to.id],
+    [second.from.id, second.to.id],
+  ]);
+});
+
+test('streetFightPairs: 画面の外（view が null）で始まったファイトはその場で決着するので読めない', () => {
+  const town = makeTown(11, 3);
+  addAccepted(town, 1, 2);
+  startStreetFights(town, null);
+  assert.deepEqual(streetFightPairs(town), []);
 });
 
 test('戦っている二人は、確率が必ず当たる条件でも、ほかの人との見せ合いの相手にならない（戦っていなければなる）', () => {
