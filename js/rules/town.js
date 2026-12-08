@@ -1,7 +1,7 @@
 /**
  * 責務: 街の状態（地図・乱数・時刻・人の配列・プレイヤー・コインのやり取り）の作成と1ティック分の進行、プレイヤーの操作（コイン・食べる・寝る）の受け付けと、戦闘の材料の取り出し・戦闘の間の時刻の進行・結果の受け取り。
  * 描画・入力・oz に依存せず、時刻は clock.js、暮らしは living.js、NPC の予定は npcRoutine.js、歩きは people.js、乱数は rng.js、コインのやり取りは coinExchange.js、
- * ランキングは ranking.js、NPC の名前は npcNames.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js、舞台と決着の後の街の位置は townStage.js に任せる。
+ * ランキングは ranking.js、NPC ごとの値と人の名前は roster.js、ファイトの決着の受け取りは fightSettlement.js、街の上の NPC 同士のファイトは streetFight.js、舞台と決着の後の街の位置は townStage.js に任せる。
  */
 import { COIN, NPC, PERSON } from '../tuning.js';
 import { createRng, nextSeed } from './rng.js';
@@ -16,7 +16,7 @@ import {
   returnDuePeople,
 } from './living.js';
 import { equipRoutine, stepRoutine, holdRoutine, forgetPath, resetRoutine } from './npcRoutine.js';
-import { playerStats, rollNpcStats } from './fighterStats.js';
+import { playerStats } from './fighterStats.js';
 import { rollNpcStyle } from './npcFighting.js';
 import {
   OFFER_PHASES,
@@ -32,19 +32,20 @@ import {
   stepExchange,
 } from './coinExchange.js';
 import { stepStreetFights, startStreetFights } from './streetFight.js';
-import { rollNpcNames } from './npcNames.js';
+import { PLAYER_ID, PLAYER_NAME, npcIds, npcProfile } from './roster.js';
 import { createRanking } from './ranking.js';
 import { settleFight } from './fightSettlement.js';
 import { stageFromTown, placeAfterFight } from './townStage.js';
 
 /**
  * 街の人（プレイヤーか NPC）。Person に戦う人の項目を足したもの（coinExchange.js の Fighter の形を満たす）。
+ * name は、プレイヤーが PLAYER_NAME、NPC が NPC_NAMES（roster.js）。
  * @typedef {import('./people.js').Person & {
  *   stats: import('./fighterStats.js').FighterStats,
  *   hp: number,
  *   coins: number,
  *   style?: import('./npcFighting.js').NpcStyle,
- *   name?: string,
+ *   name: string,
  *   wander?: import('./npcWander.js').Wander,
  *   away: (import('./living.js').AwayState|null),
  *   lastAteStamp: (number|null),
@@ -87,37 +88,38 @@ function equipFighter(person, stats) {
 }
 
 /**
- * 街の状態を作る。プレイヤーは map.playerStart に置き、NPC は candidates から rng で引いた位置に置く（look・id は 1〜npcCount）。
- * 位置を引くループを先に回し、その後に戦う人の項目（NPC は stats → style の順に引く）を足す（同じ種での NPC の位置を変えないため）。
- * そのあとに rollNpcNames で NPC の名前を引き、最後に createRanking でランキングを作る。
+ * 街の状態を作る。プレイヤーは map.playerStart に置き（id は PLAYER_ID・名前は PLAYER_NAME。roster.js）、NPC は candidates から rng で引いた位置に置く（look・id は 1〜npcCount。npcIds の並び）。
+ * 位置を引くループを先に回し、その後に戦う人の項目を足す（同じ種での NPC の位置を変えないため）。
+ * NPC ごとの値（名前・見た目の番号・ステータス・頭のよさ）は roster.js の npcProfile だけから引く。乱数は NPC ごとに位置1回と癖3回（rollNpcStyle）。
+ * 最後に createRanking でランキングを作る。
  * @param {{ seed: number, npcCount?: number, map?: object }} init 乱数の種・NPC の人数（省略は NPC.count）・地図（省略は本番の地図）
  * @returns {Town} 作った街の状態
  */
 export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP }) {
   const rng = createRng(seed);
   const candidates = standCandidates(map);
-  const player = createPerson({ id: 0, x: map.playerStart.x, y: map.playerStart.y, look: 0 });
+  const player = createPerson({ id: PLAYER_ID, x: map.playerStart.x, y: map.playerStart.y, look: 0 });
   const people = [player];
-  for (let i = 1; i <= npcCount; i += 1) {
+  for (const id of npcIds(npcCount)) {
     const spot = candidates[rng.int(candidates.length)];
-    const npc = createPerson({ id: i, x: spot.x, y: spot.y, look: i });
+    const profile = npcProfile(id);
+    const npc = createPerson({ id, x: spot.x, y: spot.y, look: profile.look });
     npc.wander = createWander();
     people.push(npc);
   }
   for (const person of people) {
     if (person === player) {
       equipFighter(person, playerStats());
+      person.name = PLAYER_NAME;
     } else {
-      equipFighter(person, rollNpcStats(rng));
-      person.style = rollNpcStyle(rng);
+      const profile = npcProfile(person.id);
+      equipFighter(person, profile.stats);
+      person.style = rollNpcStyle(rng, profile.smarts);
+      person.name = profile.name;
     }
     equipLiving(person);
     if (person !== player) equipRoutine(person);
   }
-  const names = rollNpcNames(rng, npcCount);
-  people.slice(1).forEach((npc, i) => {
-    npc.name = names[i];
-  });
   const ranking = createRanking(people, player);
   return {
     map,

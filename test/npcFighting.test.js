@@ -13,28 +13,29 @@ import { NPC_STYLE, NPC_MIND, PUNCH, BATTLE } from '../js/tuning.js';
  */
 const SPAN_KEYS = Object.freeze(['aggression', 'guarding', 'straightBias']);
 
-test('rollNpcStyle はいくつもの種で NPC_STYLE の幅に収まり、smarts は全員同じ', () => {
+test('rollNpcStyle はいくつもの種で NPC_STYLE の幅に収まり、smarts は渡した値がそのまま入る', () => {
   for (let seed = 1; seed <= 200; seed++) {
-    const style = rollNpcStyle(createRng(seed));
+    const smarts = (seed % 11) / 10;
+    const style = rollNpcStyle(createRng(seed), smarts);
     for (const key of SPAN_KEYS) {
       const { min, max } = NPC_STYLE[key];
       assert.ok(style[key] >= min && style[key] < max, `${key} が幅の外 seed=${seed}`);
     }
-    assert.equal(style.smarts, NPC_STYLE.smarts);
+    assert.equal(style.smarts, smarts);
   }
 });
 
 test('rollNpcStyle は引く順どおりに3回だけ乱数を引き、同じ種なら同じ癖・違う種なら違う癖', () => {
   const rng = createRng(7);
   const probe = createRng(7);
-  const style = rollNpcStyle(rng);
+  const style = rollNpcStyle(rng, 0.2);
   for (const key of SPAN_KEYS) {
     const { min, max } = NPC_STYLE[key];
     assert.equal(style[key], probe.range(min, max));
   }
   assert.equal(rng.next(), probe.next(), '3回より多く引いていない');
-  assert.deepEqual(rollNpcStyle(createRng(3)), rollNpcStyle(createRng(3)));
-  assert.notDeepEqual(rollNpcStyle(createRng(3)), rollNpcStyle(createRng(4)));
+  assert.deepEqual(rollNpcStyle(createRng(3), 0.2), rollNpcStyle(createRng(3), 0.2));
+  assert.notDeepEqual(rollNpcStyle(createRng(3), 0.2), rollNpcStyle(createRng(4), 0.2));
 });
 
 test('npcMind は頭のよさが高いほど速く・間違えず・読んで返す', () => {
@@ -59,7 +60,7 @@ test('npcMind は範囲の外の頭のよさを 0〜1 に収める', () => {
 });
 
 test('createNpcBrain は乱数を1回だけ引き、最初の考える間と空の企てを持つ', () => {
-  const style = rollNpcStyle(createRng(5));
+  const style = rollNpcStyle(createRng(5), 0.2);
   const rng = createRng(11);
   const probe = createRng(11);
   const brain = createNpcBrain(style, rng);
@@ -83,7 +84,6 @@ test('NPC_STYLE・NPC_MIND の数値の関係を守っている', () => {
     const { min, max } = NPC_STYLE[key];
     assert.ok(0 <= min && min <= max && max <= 1, key);
   }
-  assert.ok(NPC_STYLE.smarts >= 0 && NPC_STYLE.smarts <= 1);
   assert.ok(NPC_STYLE.aggression.max * (1 + NPC_MIND.pressBonus) < 1);
   const m = NPC_MIND;
   assert.ok(m.reactionMs.dull >= m.reactionMs.sharp && m.reactionMs.sharp >= m.reactionFloorMs);

@@ -2,10 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runAutoBattle, createAutoBattle, advanceAutoBattle } from '../js/rules/battleAuto.js';
-import { rollNpcStats } from '../js/rules/fighterStats.js';
+import { npcProfile } from '../js/rules/roster.js';
 import { rollNpcStyle } from '../js/rules/npcFighting.js';
 import { createRng } from '../js/rules/rng.js';
-import { BATTLE, TOWN } from '../js/tuning.js';
+import { BATTLE, NPC, NPC_SMARTS, TOWN } from '../js/tuning.js';
 import { parseTownMap } from '../js/rules/townMap.js';
 import { stageFromTown } from '../js/rules/townStage.js';
 import { standardStage } from '../js/rules/battleStage.js';
@@ -23,15 +23,25 @@ const SEEDS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 
 const REASONS = Object.freeze(['ko', 'doubleKo', 'timeUp']);
 
 /**
- * 種から、乱数で作った二人（ステータスと戦い方）を作る。
+ * 乱数で NPC を1人選び、そのステータスと戦い方を作る。
+ * @param {{ int: function(number): number, range: function(number, number): number }} rng 乱数
+ * @returns {{ stats: object, style: object }} 1人分の材料
+ */
+function rollOne(rng) {
+  const profile = npcProfile(1 + rng.int(NPC.count));
+  return { stats: profile.stats, style: rollNpcStyle(rng, profile.smarts) };
+}
+
+/**
+ * 種から、乱数で選んだ NPC 二人（ステータスは npcProfile、戦い方は rollNpcStyle に頭のよさを渡して作る）を作る。
  * @param {number} seed 種
  * @returns {Array<{ stats: object, style: object }>} 二人の材料
  */
 function rollFighters(seed) {
   const rng = createRng(seed);
   return [
-    { stats: rollNpcStats(rng), style: rollNpcStyle(rng) },
-    { stats: rollNpcStats(rng), style: rollNpcStyle(rng) },
+    rollOne(rng),
+    rollOne(rng),
   ];
 }
 
@@ -62,7 +72,7 @@ test('同じ種なら同じ結果になる', () => {
 
 test('fighters に渡した HP で始まる（最大から始まっていない）', () => {
   const stepMs = BATTLE.simStepMs;
-  const style = rollNpcStyle(createRng(1));
+  const style = rollNpcStyle(createRng(1), NPC_SMARTS[0]);
   const stats = { maxHp: 100, power: 1 };
   const starts = [{ hp: 40 }, { hp: 70 }];
   const outcome = runAutoBattle({

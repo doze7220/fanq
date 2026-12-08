@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAYER_ID, PLAYER_NAME, NPC_NAMES, npcIds, npcProfile, npcIdFromInitial } from '../js/rules/roster.js';
 import { playerStats } from '../js/rules/fighterStats.js';
-import { NPC_SMARTS } from '../js/tuning.js';
+import { NPC, NPC_SMARTS } from '../js/tuning.js';
 
 test('名前の表は10個で頭文字が順に A〜J、プレイヤーは YOU・番号 0', () => {
   assert.equal(NPC_NAMES.length, 10);
@@ -53,4 +53,11 @@ test('npcIdFromInitial は頭文字（大小無視）で選び、合わなけれ
   assert.equal(npcIdFromInitial('j', n), 10);
   for (const bad of [null, '', 'K', 'AB']) assert.equal(npcIdFromInitial(bad, n), n);
   assert.equal(npcIdFromInitial('E', 3), 3);
+});
+
+test('NPC.count は表の長さ以下で、既定の引数の npcIds・npcIdFromInitial が NPC.count に従う', () => {
+  assert.ok(NPC.count <= NPC_NAMES.length);
+  assert.ok(NPC.count <= NPC_SMARTS.length);
+  assert.deepEqual(npcIds(), Array.from({ length: NPC.count }, (_, i) => i + 1));
+  for (const bad of [null, 'K']) assert.equal(npcIdFromInitial(bad), NPC.count);
 });

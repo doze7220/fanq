@@ -4,7 +4,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOCK, COIN, LIVING, NPC, PERSON } from '../js/tuning.js';
+import { CLOCK, COIN, LIVING, NPC, NPC_SMARTS, PERSON } from '../js/tuning.js';
+import { NPC_NAMES, PLAYER_NAME } from '../js/rules/roster.js';
 import { TOWN_MAP, parseTownMap } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
 import { stageToTown } from '../js/rules/townStage.js';
@@ -77,7 +78,7 @@ test('同じ種の街は同じ入力で同じ動きになり、違う種では�
   assert.notDeepEqual(positions(a), positions(c));
 });
 
-test('本番の地図で 20 人を 3 分進めても、毎ティック全員が立てる所にいて、NPC は動く', () => {
+test('本番の地図で NPC.count 人を 3 分進めても、毎ティック全員が立てる所にいて、NPC は動く', () => {
   const town = createTown({ seed: 123 });
   const starts = positions(town);
   const moved = new Array(town.people.length).fill(false);
@@ -259,14 +260,32 @@ test('endPlayerFight: winner 0 でプレイヤー +1・NPC −1、1 で逆、nul
   }
 });
 
-test('createTown: NPC 20人に重ならない名前が付き（プレイヤーには付かない）、同じ種なら同じ名前', () => {
+test('createTown: NPC が10人で名前の頭文字が ID 順に A〜J、プレイヤーの名前は YOU', () => {
   const town = createTown({ seed: 21 });
-  const names = town.people.slice(1).map((p) => p.name);
-  assert.equal(names.length, NPC.count);
-  for (const n of names) assert.equal(typeof n, 'string');
-  assert.equal(new Set(names).size, names.length);
-  assert.equal(town.player.name, undefined);
-  assert.deepEqual(createTown({ seed: 21 }).people.slice(1).map((p) => p.name), names);
+  const npcs = town.people.slice(1);
+  assert.equal(npcs.length, NPC.count);
+  assert.equal(NPC.count, 10);
+  assert.deepEqual(npcs.map((p) => p.id), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(npcs.map((p) => p.name[0]), 'ABCDEFGHIJ'.split(''));
+  assert.deepEqual(npcs.map((p) => p.name), NPC_NAMES.slice(0, NPC.count));
+  assert.equal(town.player.name, PLAYER_NAME);
+  assert.equal(PLAYER_NAME, 'YOU');
+});
+
+test('createTown: 始めたときの順位は ACE〜JOE の順でプレイヤーが最下位', () => {
+  const town = createTown({ seed: 21 });
+  for (let id = 1; id <= NPC.count; id++) assert.equal(rankOf(town.ranking, id), id);
+  assert.equal(rankOf(town.ranking, town.player.id), NPC.count + 1);
+});
+
+test('createTown: NPC の頭のよさは ID 順に下がり JOE が 0.2・0〜1、ステータスはプレイヤーと同じ', () => {
+  const town = createTown({ seed: 21 });
+  const npcs = town.people.slice(1);
+  for (let i = 1; i < npcs.length; i++) assert.ok(npcs[i - 1].style.smarts > npcs[i].style.smarts);
+  for (const p of npcs) assert.ok(p.style.smarts >= 0 && p.style.smarts <= 1);
+  assert.equal(npcs[npcs.length - 1].style.smarts, 0.2);
+  assert.deepEqual(npcs.map((p) => p.style.smarts), NPC_SMARTS.slice(0, NPC.count));
+  for (const p of npcs) assert.deepEqual(p.stats, playerStats());
 });
 
 test('createTown: town.ranking の最初の順位はプレイヤーが最下位で、全員が入っている', () => {

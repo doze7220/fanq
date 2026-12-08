@@ -70,8 +70,8 @@ export const PERSON_VIEW = Object.freeze({
  * @type {{ count: number, walkSpeed: number, restMinMs: number, restMaxMs: number, arriveDots: number, stuckMs: number, maxWalkMs: number, pickTries: number, lineCheckDots: number }}
  */
 export const NPC = Object.freeze({
-  /** NPC の人数。 */
-  count: 20,
+  /** NPC の人数。js/rules/roster.js の NPC_NAMES と NPC_SMARTS の長さ（10）以下にする（npcIds が超えたら Error）。 */
+  count: 10,
   /** NPC の歩く速さ（ドット／秒）。 */
   walkSpeed: 40,
   /** 行き先に着いて止まる時間の最小（ミリ秒）。 */
@@ -213,13 +213,13 @@ export const NPC_FIGHTER = Object.freeze({
 });
 
 /**
- * NPC の戦い方の癖の幅と、全員の頭のよさ。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。
- * 幅の意味：aggression は攻めっ気（前へ出る・手を出す多さ）、guarding はガードのしやすさ（下がってガードする多さ）、straightBias はジャブも届くときにストレートを選ぶ確率。smarts は頭のよさ（反応の速さ・見間違いとためらいの少なさ・読みの正確さをまとめて変える1つの数値。0 が鈍く 1 が鋭い。NPC_MIND を通して働きの数値になる）で、今は全員同じ値（乱数を引かない）。NPC ごとに違う値を入れると強さの順を作れる。
+ * NPC の戦い方の癖の幅。js/rules/npcFighting.js の rollNpcStyle が乱数でこの幅から作る（幅は min 以上 max 未満）。頭のよさは NPC ごとの NPC_SMARTS。
+ * 幅の意味：aggression は攻めっ気（前へ出る・手を出す多さ）、guarding はガードのしやすさ（下がってガードする多さ）、straightBias はジャブも届くときにストレートを選ぶ確率。
  * 値を変えるときは次の関係を守る。
- *  - aggression・guarding・straightBias の幅は 0 以上 1 以下。smarts は 0 以上 1 以下。
+ *  - aggression・guarding・straightBias の幅は 0 以上 1 以下。
  *  - aggression.max × (1 + NPC_MIND.pressBonus) < 1（近づく確率が 1 にならない＝ずっと突っ込み続けない。今 0.9）。
- *  - 強さの目安：今は全員がプレイヤーに楽に負ける程度。人間 vs NPC の勝ちやすさは ?battle の戦績とテストプレイで確かめ、NPC_STYLE・NPC_MIND の値だけで直す。NPC 同士の勝率は難しさの目安にしない。
- * @type {{ aggression: { min: number, max: number }, guarding: { min: number, max: number }, straightBias: { min: number, max: number }, smarts: number }}
+ *  - 強さの目安：強さの順は NPC_SMARTS で付ける。人間 vs NPC の勝ちやすさは ?battle の戦績とテストプレイで確かめ、NPC_STYLE・NPC_MIND・NPC_SMARTS の値だけで直す。NPC 同士の勝率は難しさの目安にしない。
+ * @type {{ aggression: { min: number, max: number }, guarding: { min: number, max: number }, straightBias: { min: number, max: number } }}
  */
 export const NPC_STYLE = Object.freeze({
   /** 攻めっ気（前へ出る・手を出す多さ）の幅。 */
@@ -228,8 +228,6 @@ export const NPC_STYLE = Object.freeze({
   guarding: Object.freeze({ min: 0.1, max: 0.5 }),
   /** ジャブも届くときに、ストレートを選ぶ確率の幅。 */
   straightBias: Object.freeze({ min: 0.2, max: 0.5 }),
-  /** 頭のよさ（0〜1。全員同じ。今は低い値）。 */
-  smarts: 0.2,
 });
 
 /**

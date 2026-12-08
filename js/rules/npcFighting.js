@@ -1,5 +1,5 @@
 /**
- * 責務: NPC の戦い方：癖と頭のよさの乱数からの作成と働きの数値への換算、頭の状態の作成、自分の状態と相手の見た目（npcSight.js）と舞台から「そのティックの入力」（前後の歩き・パンチ）を決めること。
+ * 責務: NPC の戦い方：癖の乱数からの作成（頭のよさは受け取る）と働きの数値への換算、頭の状態の作成、自分の状態と相手の見た目（npcSight.js）と舞台から「そのティックの入力」（前後の歩き・パンチ）を決めること。
  * 相手の状態は npcSight.js の watchOpponent に渡すだけで、ここで読まない。届くかは inReach（reachBand）、後ろの端までの残りは battleStage.js の roomBehind で求める。乱数は brain.rng だけから引く。
  */
 import { NPC_STYLE, NPC_MIND } from '../tuning.js';
@@ -59,15 +59,16 @@ function rollRange(span, rng) {
 }
 
 /**
- * NPC の癖を乱数から作る。引く順は aggression → guarding → straightBias（すべて rng.range(min, max)）。smarts は NPC_STYLE.smarts（乱数を引かない。今は全員同じ）。
+ * NPC の癖を乱数から作る。引く順は aggression → guarding → straightBias（すべて rng.range(min, max)。3回）。
  * @param {{ range: function(number, number): number }} rng 乱数（js/rules/rng.js の createRng の戻り値）
+ * @param {number} smarts 頭のよさ（0〜1。NPC ごとの値は js/rules/roster.js の npcProfile が引く。そのまま入れ、乱数を引かない）
  * @returns {NpcStyle} 癖と頭のよさ
  */
-export function rollNpcStyle(rng) {
+export function rollNpcStyle(rng, smarts) {
   const aggression = rollRange(NPC_STYLE.aggression, rng);
   const guarding = rollRange(NPC_STYLE.guarding, rng);
   const straightBias = rollRange(NPC_STYLE.straightBias, rng);
-  return { aggression, guarding, straightBias, smarts: NPC_STYLE.smarts };
+  return { aggression, guarding, straightBias, smarts };
 }
 
 /**
