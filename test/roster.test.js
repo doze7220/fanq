@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAYER_ID, PLAYER_NAME, NPC_NAMES, npcIds, npcProfile, npcIdFromInitial } from '../js/rules/roster.js';
 import { playerStats } from '../js/rules/fighterStats.js';
-import { NPC, NPC_SMARTS } from '../js/tuning.js';
+import { NPC, NPC_SMARTS, NPC_TERRITORIES, TERRITORY } from '../js/tuning.js';
 
 test('名前の表は10個で頭文字が順に A〜J、プレイヤーは YOU・番号 0', () => {
   assert.equal(NPC_NAMES.length, 10);
@@ -30,6 +30,25 @@ test('npcProfile は名前・look・smarts・プレイヤーと同じステー�
   assert.notEqual(npcProfile(1), npcProfile(1));
   assert.notEqual(npcProfile(1).stats, npcProfile(1).stats);
   assert.equal(npcProfile(10).name, 'JOE');
+});
+
+test('縄張りの割り当て：ACE〜EDDIE が縄張り持ち・FINN〜JOE が歩き回る NPC で、5か所に1人ずつ', () => {
+  assert.equal(NPC_TERRITORIES.length, NPC_NAMES.length);
+  for (let id = 1; id <= NPC_NAMES.length; id++) {
+    const t = npcProfile(id).territory;
+    assert.equal(t.keeper, id <= 5);
+    assert.ok(t.index >= 0 && t.index < TERRITORY.rects.length);
+  }
+  for (let index = 0; index < TERRITORY.rects.length; index++) {
+    const here = NPC_NAMES.map((_, i) => npcProfile(i + 1).territory).filter((t) => t.index === index);
+    assert.equal(here.filter((t) => t.keeper).length, 1);
+    assert.equal(here.filter((t) => !t.keeper).length, 1);
+  }
+});
+
+test('npcProfile(1).territory は呼ぶたびに別のオブジェクト', () => {
+  assert.notEqual(npcProfile(1).territory, npcProfile(1).territory);
+  assert.deepEqual(npcProfile(1).territory, { index: 0, keeper: true });
 });
 
 test('npcProfile は範囲外の ID で Error', () => {
