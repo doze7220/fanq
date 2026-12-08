@@ -171,3 +171,61 @@ test('stopWander: 止まって位置を変えず、行き先を空にし、次�
   assert.equal(npc.wander.mode, 'walk');
   assert.ok(npc.wander.target !== null);
 });
+
+/**
+ * 止まっていて残り時間 0 の NPC に updateWander を1回呼び、選ばれた行き先を返す。
+ * @param {object} map 街の地図
+ * @param {number} seed 乱数の種
+ * @param {{ x: number, y: number }[]} cands 候補
+ * @param {object} [options] updateWander の options
+ * @returns {{ x: number, y: number }} 選ばれた行き先
+ */
+function pickOnce(map, seed, cands, options) {
+  const npc = makeNpc(40, 56);
+  updateWander(map, npc, createRng(seed), 50, cands, options);
+  return npc.wander.target;
+}
+
+test('home: homeRatio 1 なら行き先は必ず home から、0 なら必ず candidates から選ばれる', () => {
+  const map = wallMap();
+  const home = [{ x: 24, y: 56 }];
+  const cands = [{ x: 56, y: 56 }];
+  for (let seed = 1; seed <= 30; seed += 1) {
+    assert.deepEqual(pickOnce(map, seed, cands, { home, homeRatio: 1 }), home[0]);
+    assert.deepEqual(pickOnce(map, seed, cands, { home, homeRatio: 0 }), cands[0]);
+  }
+});
+
+test('home: 無い・空のときは今までと同じ乱数の引き方（同じ種で同じ行き先・同じ次の乱数）', () => {
+  const map = wallMap();
+  const cands = standCandidates(map);
+  for (let seed = 1; seed <= 10; seed += 1) {
+    const rngA = createRng(seed);
+    const rngB = createRng(seed);
+    const rngC = createRng(seed);
+    const a = makeNpc(40, 56);
+    const b = makeNpc(40, 56);
+    const c = makeNpc(40, 56);
+    updateWander(map, a, rngA, 50, cands);
+    updateWander(map, b, rngB, 50, cands, { home: null, homeRatio: 1 });
+    updateWander(map, c, rngC, 50, cands, { home: [], homeRatio: 1 });
+    assert.deepEqual(b.wander.target, a.wander.target);
+    assert.deepEqual(c.wander.target, a.wander.target);
+    const nextA = rngA.next();
+    assert.equal(rngB.next(), nextA);
+    assert.equal(rngC.next(), nextA);
+  }
+});
+
+test('home: あるときは行き先を選ぶ前に next() を1回引く', () => {
+  const map = wallMap();
+  const home = [{ x: 24, y: 56 }];
+  const cands = [{ x: 56, y: 56 }];
+  const rng = createRng(7);
+  const ref = createRng(7);
+  const npc = makeNpc(40, 56);
+  updateWander(map, npc, rng, 50, cands, { home, homeRatio: 1 });
+  ref.next();
+  ref.int(1); // home の1点から選ぶ int
+  assert.equal(rng.next(), ref.next());
+});

@@ -17,6 +17,13 @@ import { walkPerson } from './people.js';
  */
 
 /**
+ * うろつきの行き先の選び方の指定（省略できる）。
+ * @typedef {object} WanderOptions
+ * @property {{ x: number, y: number }[]|null} [home] ねぐら（行き先を優先して選ぶ点の一覧）。null・空・省略なら使わない
+ * @property {number} [homeRatio] 行き先を home から選ぶ割合（0〜1）。省略は 0 と同じ（ただし home があれば next() は1回引く）
+ */
+
+/**
  * うろつきの状態を作る。始めは止まっていて、残り時間 0（最初のティックで行き先を選ぶ）。
  * @returns {Wander} 作った状態
  */
@@ -64,14 +71,20 @@ function lineClear(map, x0, y0, x1, y1) {
 /**
  * 候補から行き先を選び、歩く状態にする。まっすぐ通れるものを NPC.pickTries 回まで引き直して選び、
  * 見つからなければ最後に引いたものにする。候補が無ければ何もしない。
+ * 乱数の引き方：home が null でも空でもないときだけ、最初に rng.next() を1回引き、homeRatio より小さければ
+ * home を、そうでなければ candidates を候補にする。その後は候補から int で選ぶ（home が無ければ next() は引かない）。
  * @param {object} map 街の地図
  * @param {import('./people.js').Person & { wander: Wander }} person 行き先を選ぶ NPC
- * @param {{ int: function(number): number, range: function(number, number): number }} rng 乱数
- * @param {{ x: number, y: number }[]} candidates 行き先の候補（standCandidates の結果）
+ * @param {{ next: function(): number, int: function(number): number, range: function(number, number): number }} rng 乱数
+ * @param {{ x: number, y: number }[]} allCandidates 行き先の候補（standCandidates の結果など）
+ * @param {WanderOptions} options home と homeRatio
  * @returns {void}
  */
-function pickTarget(map, person, rng, candidates) {
+function pickTarget(map, person, rng, allCandidates, options) {
   const w = person.wander;
+  const home = options.home ?? null;
+  let candidates = allCandidates;
+  if (home !== null && home.length > 0 && rng.next() < options.homeRatio) candidates = home;
   if (candidates.length === 0) {
     w.mode = 'rest';
     w.target = null;
@@ -105,19 +118,21 @@ function axisDir(diff) {
  * rest: restLeft を dt だけ減らし、0 以下で行き先を選んで walk へ。
  * walk: 行き先へ walkPerson で歩く。両軸とも arriveDots 以内なら着いたとして rest（止まる時間は rng で restMinMs〜restMaxMs）。
  * 止められ続けた時間が stuckMs を超えたら、または歩いた時間が maxWalkMs を超えたら、行き先を選び直す。
+ * 乱数の引き方：home を渡さなければ next() は引かない。home が空でなければ、行き先を選ぶたびに next() を1回引き、その後は候補から int で選ぶ。
  * @param {object} map 街の地図
  * @param {import('./people.js').Person & { wander: Wander }} person 進める NPC（書き換える）
- * @param {{ int: function(number): number, range: function(number, number): number }} rng 乱数（js/rules/rng.js の createRng）
+ * @param {{ next: function(): number, int: function(number): number, range: function(number, number): number }} rng 乱数（js/rules/rng.js の createRng）
  * @param {number} dt 経過時間（ミリ秒）
  * @param {{ x: number, y: number }[]} candidates 行き先の候補（standCandidates の結果）
+ * @param {WanderOptions} [options] ねぐらの指定（省略は home なし）
  * @returns {void}
  */
-export function updateWander(map, person, rng, dt, candidates) {
+export function updateWander(map, person, rng, dt, candidates, options = {}) {
   const w = person.wander;
   if (w.mode === 'rest') {
     walkPerson(map, person, 0, 0, NPC.walkSpeed, dt);
     w.restLeft -= dt;
-    if (w.restLeft <= 0) pickTarget(map, person, rng, candidates);
+    if (w.restLeft <= 0) pickTarget(map, person, rng, candidates, options);
     return;
   }
   const dirX = axisDir(w.target.x - person.x);
@@ -133,7 +148,7 @@ export function updateWander(map, person, rng, dt, candidates) {
   w.walkTime += dt;
   w.blockedTime = r.blocked ? w.blockedTime + dt : 0;
   if (w.blockedTime > NPC.stuckMs || w.walkTime > NPC.maxWalkMs) {
-    pickTarget(map, person, rng, candidates);
+    pickTarget(map, person, rng, candidates, options);
   }
 }
 
