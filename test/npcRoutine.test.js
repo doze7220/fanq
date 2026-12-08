@@ -1,7 +1,7 @@
-/** 責務: NPC の一日の予定（js/rules/npcRoutine.js）の、行き先の決め方・入口まで歩いて食べる／寝る・着けないときのその場でのいなくなり・やり取りの間の道のりの求め直し・戻ったあとの初期化を確かめる。 */
+/** 責務: NPC の一日の予定（js/rules/npcRoutine.js）の、行き先の決め方・入口まで歩いて食べる／寝る・着けないときのその場でのいなくなり・やり取りの間の道のりの求め直し・戻ったあとの初期化・縄張り持ちが縄張りへ戻ること・うろつきの候補を縄張りで分けることを確かめる。 */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOCK, LIVING, NPC } from '../js/tuning.js';
+import { CLOCK, LIVING, NPC, TERRITORY } from '../js/tuning.js';
 import { HOUR_MS, advanceClock, createClock, hoursToMs } from '../js/rules/clock.js';
 import { createCoinExchange } from '../js/rules/coinExchange.js';
 import { createPerson } from '../js/rules/people.js';
@@ -10,6 +10,8 @@ import { parseTownMap, TOWN_MAP } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
 import { createWander, standCandidates } from '../js/rules/npcWander.js';
 import { AWAY_REASONS, PLACES, equipLiving, isAway, returnDuePeople } from '../js/rules/living.js';
+import { createTown } from '../js/rules/town.js';
+import { createTerritories, isInTerritory, mustReturnToTerritory } from '../js/rules/territory.js';
 import { equipRoutine, forgetPath, holdRoutine, resetRoutine, routineGoal, stepRoutine } from '../js/rules/npcRoutine.js';
 
 /** テストの1ティックの長さ（ミリ秒）。 */
@@ -226,4 +228,105 @@ test('stepRoutine: 行き先が無いときは用事を消してうろつく。r
   assert.equal(npc.errand, null);
   assert.notEqual(npc.wander, before);
   assert.equal(npc.wander.mode, 'rest');
+});
+
+/**
+ * stepRoutine を進めながら、うろつきの新しい行き先を集める。毎回 canStand を確かめる。
+ * @param {object} town 街
+ * @param {object} npc NPC
+ * @param {number} ms 進める時間（ミリ秒）
+ * @returns {{ x: number, y: number }[]} 選ばれた行き先（選ばれた順）
+ */
+function collectTargets(town, npc, ms) {
+  const targets = [];
+  let last = null;
+  for (let elapsed = 0; elapsed < ms; elapsed += DT) {
+    stepRoutine(town, npc, DT);
+    assert.ok(canStand(town.map, npc.x, npc.y), '毎回立てる所にいる');
+    if (npc.wander.target && npc.wander.target !== last) targets.push(npc.wander.target);
+    last = npc.wander.target;
+  }
+  return targets;
+}
+
+test('stepRoutine: 縄張りの外（モーテルの入口）に置いた縄張り持ちは、HP 満タンのまま道のりで縄張りに入り、その後のうろつきの行き先は縄張りの中', () => {
+  const town = createTown({ seed: 3 });
+  const motel = TOWN_MAP.entrances.motel;
+  const npc = town.people.find((p) => p.territory && p.territory.keeper && !isInTerritory(town.map, town.territories[p.territory.index], motel));
+  assert.ok(npc, '縄張りの外に置ける縄張り持ちがいる');
+  const territory = town.territories[npc.territory.index];
+  npc.hp = npc.stats.maxHp;
+  npc.x = motel.x;
+  npc.y = motel.y;
+  npc.wander = createWander();
+  assert.equal(mustReturnToTerritory(town, npc), true);
+  let elapsed = 0;
+  while (mustReturnToTerritory(town, npc) && elapsed <= TERRITORY.homeMaxMs) {
+    stepRoutine(town, npc, DT);
+    elapsed += DT;
+    assert.ok(canStand(town.map, npc.x, npc.y), '毎回立てる所にいる');
+  }
+  assert.equal(mustReturnToTerritory(town, npc), false, '縄張りに入った');
+  assert.ok(npc.homing, '道のりで戻った');
+  const targets = collectTargets(town, npc, 60000);
+  assert.equal(npc.homing, null);
+  assert.ok(targets.length > 3);
+  for (const t of targets) assert.ok(isInTerritory(town.map, territory, t), '行き先が縄張りの中');
+});
+
+test('stepRoutine: 縄張りへの道のりが無いときは homeRetryMs の間ふだんどおりうろつき、その後に求め直す', () => {
+  const map = parseTownMap([
+    ',,,,,T,,,,,,',
+    ',,,,,T,,,,,,',
+    ',,@,,T,,,,,,',
+    ',,,,,T,,,,,,',
+    ',,,,,T,,,,,,',
+    ',,,,,T,,,,,,',
+  ]);
+  const candidates = standCandidates(map);
+  const rects = [{ colMin: 7, colMax: 10, rowMin: 1, rowMax: 4 }];
+  const territories = createTerritories(map, candidates, rects);
+  const npc = makeNpc({ x: map.tileDots * 1.5, y: map.tileDots * 4 });
+  npc.territory = { index: 0, keeper: true };
+  const town = { ...townOf(map, S.morning + 1, npc), territories };
+  assert.equal(mustReturnToTerritory(town, npc), true);
+  stepRoutine(town, npc, DT);
+  assert.ok(npc.homing);
+  assert.equal(npc.homing.path, null, '道のりが無い');
+  assert.ok(npc.homing.waitMs > TERRITORY.homeRetryMs - DT * 2, '待ちに入った');
+  let retried = false;
+  const modes = new Set();
+  for (let elapsed = 0; elapsed < TERRITORY.homeRetryMs * 2.5; elapsed += DT) {
+    const before = npc.homing.waitMs;
+    stepRoutine(town, npc, DT);
+    modes.add(npc.wander.mode);
+    assert.ok(canStand(map, npc.x, npc.y));
+    assert.ok(npc.homing, '詰まらず戻る試みを続ける');
+    if (npc.homing.waitMs > before) retried = true;
+  }
+  assert.ok(retried, '求め直しても道のりが無く、また待ちに入った');
+  assert.ok(modes.has('walk'), '待つ間はふだんどおりうろつく');
+});
+
+test('stepRoutine: 歩き回る NPC のうろつきの行き先は、長く進めるとねぐらの中と外の両方から選ばれる', () => {
+  const town = createTown({ seed: 5 });
+  const npc = town.people.find((p) => p.territory && !p.territory.keeper);
+  assert.ok(npc);
+  const territory = town.territories[npc.territory.index];
+  npc.hp = npc.stats.maxHp;
+  const targets = collectTargets(town, npc, 600000);
+  const inside = targets.filter((t) => isInTerritory(town.map, territory, t)).length;
+  assert.ok(inside > 0, 'ねぐらの中が選ばれる');
+  assert.ok(targets.length - inside > 0, 'ねぐらの外が選ばれる');
+  assert.equal(npc.homing, null);
+});
+
+test('stepRoutine: 縄張りの無い NPC（手で作った NPC）は街の縄張りを見ず、行き先は town.candidates から選ばれる', () => {
+  const candidates = standCandidates(TOWN_MAP);
+  const npc = makeNpc(candidates[10]);
+  const town = townOf(TOWN_MAP, S.morning + 1, npc);
+  const targets = collectTargets(town, npc, 30000);
+  assert.ok(targets.length > 0);
+  assert.equal(npc.homing, null);
+  assert.equal(mustReturnToTerritory(town, npc), false);
 });
