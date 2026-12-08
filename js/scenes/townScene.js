@@ -31,6 +31,7 @@ import { SkyPainter } from '../view/skyView.js';
 import { CoinMarkPainter } from '../view/coinMarkView.js';
 import { drawDayTint } from '../view/dayTint.js';
 import { drawStreetFighter } from '../view/streetFightView.js';
+import { drawNameplate } from '../view/nameplateView.js';
 import { TopRankBanner } from '../view/topRankBanner.js';
 import { drawTownHud, drawRank, drawCoinAnswerHint, drawClock, drawPlaceHint } from '../view/townHud.js';
 import { BattleScene } from './battleScene.js';
@@ -70,6 +71,19 @@ export class TownScene extends Scene {
    */
   playerRank() {
     return rankOf(this.town.ranking, this.town.player.id);
+  }
+
+  /**
+   * 人の頭上の札（順位と名前）の材料を作る。順位は描くたびに ranking.js の rankOf で求める（持たない）。
+   * @param {import('../rules/town.js').TownPerson} person 街の人（読むだけ）
+   * @returns {import('../view/nameplateView.js').Nameplate} 札1枚分（順位・名前・プレイヤーか）
+   */
+  nameplateOf(person) {
+    return {
+      rank: rankOf(this.town.ranking, person.id),
+      name: person.name,
+      isPlayer: person === this.town.player,
+    };
   }
 
   /**
@@ -175,7 +189,9 @@ export class TownScene extends Scene {
 
   /**
    * 主レイヤーに、床 → 立て看板（足元の y の順。いない人は除く）→ 屋根 → 頭上の印（街の上で戦っている人はコインの代わりに HP バーと火花）→ 時間帯の色合い →
+   * 頭上の順位と名前（いない人を除く全員。街の上で戦っている二人も。時間帯の色合いの後なので夜も暗くならない）→
    * 表示（HP・順位・時刻）→ 案内（コインを見せられていれば受ける／断る、そうでなく入口にいれば入口の案内）→ 1位の表示の順で描く。状態は変えない。
+   * ズームの間は、上に積まれたズームのシーンが全面を描くので、ここで描いた札は見えない。
    * @param {CanvasRenderingContext2D} ctx 論理座標で描ける描画コンテキスト
    * @param {string} layer 描画対象のレイヤー名
    * @returns {void}
@@ -208,6 +224,7 @@ export class TownScene extends Scene {
       else if (mark === 'refuse') this.coinMarkPainter.drawRefuse(ctx, person, cam);
     }
     drawDayTint(ctx, period);
+    for (const person of people) drawNameplate(ctx, person, this.nameplateOf(person), cam);
     drawTownHud(ctx, player);
     drawRank(ctx, this.playerRank(), rankCount(this.town.ranking));
     drawClock(ctx, clockReading(this.town.clock), period);
