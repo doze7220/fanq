@@ -543,3 +543,44 @@ test('considerChallengesAmong: 同じ並び・同じ種なら同じ結果にな�
   assert.ok(first.some((r) => r.length > 0));
   assert.deepEqual(trace(3), first);
 });
+
+test('considerChallenge: mayApproach が偽の組は必ず当たる確率でも近づかず乱数を引かない。真・省略なら今までどおり', () => {
+  let draws = 0;
+  const counting = { next: () => { draws += 1; return 0; } };
+  const player = fighter(0, 100, 56);
+  const ex = createCoinExchange();
+  const npc = fighter(1, 60, 56);
+  assert.equal(considerChallenge(ex, npc, player, counting, 50, { autoAnswer: false, mayApproach: () => false }), false);
+  assert.equal(draws, 0);
+  assert.equal(ex.offers.length, 0);
+  let asked = null;
+  const yes = (c, t) => { asked = [c, t]; return true; };
+  assert.equal(considerChallenge(ex, npc, player, counting, 50, { autoAnswer: false, mayApproach: yes }), true);
+  assert.deepEqual(asked, [npc, player]);
+  assert.equal(draws, 1);
+  assert.equal(considerChallenge(createCoinExchange(), fighter(2, 60, 56), player, counting, 50, { autoAnswer: false }), true);
+  assert.equal(draws, 2);
+});
+
+test('considerChallenge: mayApproach は乱数の前の安い条件を外した後にしか呼ばれない', () => {
+  let calls = 0;
+  const spy = () => { calls += 1; return true; };
+  const player = fighter(0, 1000, 56);
+  considerChallenge(createCoinExchange(), fighter(1, 60, 56), player, ALWAYS, 50, { autoAnswer: false, mayApproach: spy });
+  assert.equal(calls, 0);
+});
+
+test('considerChallengesAmong: mayApproach が偽の組には近づかず乱数を引かず、真の組には近づく', () => {
+  let draws = 0;
+  const counting = { next: () => { draws += 1; return 0; } };
+  const a = fighter(1, 60, 56);
+  const b = fighter(2, 100, 56);
+  const ex = createCoinExchange();
+  considerChallengesAmong(ex, [a, b], counting, 50, { perSec: 1, mayApproach: () => false });
+  assert.equal(ex.offers.length, 0);
+  assert.equal(draws, 0);
+  considerChallengesAmong(ex, [a, b], counting, 50, { perSec: 1, mayApproach: (c) => c === a });
+  assert.equal(ex.offers.length, 1);
+  assert.equal(ex.offers[0].from, a);
+  assert.equal(draws, 1);
+});

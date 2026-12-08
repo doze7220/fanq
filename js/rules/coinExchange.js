@@ -330,16 +330,17 @@ export function startApproach(ex, challenger, target, { autoAnswer }) {
  * challenger が target にコインを見せに行くかを判断する。次をすべて満たすときだけ乱数を1回引き
  * （rng.next() < perSec × dt / 1000。perSec の省略時は COIN.challengePerSec）、真なら startApproach を呼ぶ。満たさないときは乱数を引かない。
  * 条件: 別の人・どちらもやり取りの途中でない・target に近づいている人がいない・challenger が canAcceptFight・
- * target が hasCoin・距離が COIN.noticeDots 以内・二人の組にしばらく見せない時間が残っていない。
+ * target が hasCoin・距離が COIN.noticeDots 以内・二人の組にしばらく見せない時間が残っていない・mayApproach(challenger, target) が真
+ * （mayApproach は上の条件をすべて満たした後、乱数を引く前に呼ぶ。偽なら乱数を引かない。縄張りは知らず、判定は渡された関数に任せる）。
  * @param {CoinExchange} ex 状態
  * @param {Fighter} challenger 見せてくる人
  * @param {Fighter} target 見せられる人
  * @param {{next: function(): number}} rng 乱数（rng.js の createRng の戻り値）
  * @param {number} dt 経過時間（ミリ秒）
- * @param {{autoAnswer: boolean, perSec?: number}} options autoAnswer: 見せられた人が自分で決めるか／perSec: 組ごとの1秒あたりの確率（省略時は COIN.challengePerSec）
+ * @param {{autoAnswer: boolean, perSec?: number, mayApproach?: function(Fighter, Fighter): boolean}} options autoAnswer: 見せられた人が自分で決めるか／perSec: 組ごとの1秒あたりの確率（省略時は COIN.challengePerSec）／mayApproach: 近づいてよい組か（省略時は常に真）
  * @returns {boolean} 近づき始めたら真
  */
-export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer, perSec = COIN.challengePerSec }) {
+export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer, perSec = COIN.challengePerSec, mayApproach = () => true }) {
   if (challenger === target) return false;
   if (isEngaged(ex, challenger) || isEngaged(ex, target)) return false;
   if (ex.offers.some((o) => o.phase === OFFER_PHASES.approach && o.to === target)) return false;
@@ -348,6 +349,7 @@ export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer,
   const cooling = ex.cooldowns.some((c) => (c.aId === challenger.id && c.bId === target.id)
     || (c.aId === target.id && c.bId === challenger.id));
   if (cooling) return false;
+  if (!mayApproach(challenger, target)) return false;
   if (!(rng.next() < perSec * dt / 1000)) return false;
   startApproach(ex, challenger, target, { autoAnswer });
   return true;
@@ -364,10 +366,10 @@ export function considerChallenge(ex, challenger, target, rng, dt, { autoAnswer,
  * @param {Fighter[]} people 見せ合いに加わる人
  * @param {{next: function(): number}} rng 乱数（rng.js の createRng の戻り値）
  * @param {number} dt 経過時間（ミリ秒）
- * @param {{perSec: number}} options perSec: 組ごとの1秒あたりの確率（COIN.npcChallengePerSec を渡す）
+ * @param {{perSec: number, mayApproach?: function(Fighter, Fighter): boolean}} options perSec: 組ごとの1秒あたりの確率（COIN.npcChallengePerSec を渡す）／mayApproach: 近づいてよい組か（considerChallenge へそのまま渡す。省略時は常に真）
  * @returns {void}
  */
-export function considerChallengesAmong(ex, people, rng, dt, { perSec }) {
+export function considerChallengesAmong(ex, people, rng, dt, { perSec, mayApproach }) {
   const challengers = people.filter((p) => !isEngaged(ex, p) && canAcceptFight(p));
   const targets = people.filter((p) => !isEngaged(ex, p) && hasCoin(p));
   const noticeSq = COIN.noticeDots * COIN.noticeDots;
@@ -377,7 +379,7 @@ export function considerChallengesAmong(ex, people, rng, dt, { perSec }) {
       const dx = target.x - challenger.x;
       const dy = target.y - challenger.y;
       if (dx * dx + dy * dy > noticeSq) continue;
-      if (considerChallenge(ex, challenger, target, rng, dt, { autoAnswer: true, perSec })) break;
+      if (considerChallenge(ex, challenger, target, rng, dt, { autoAnswer: true, perSec, mayApproach })) break;
     }
   }
 }

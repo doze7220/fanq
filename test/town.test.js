@@ -735,3 +735,103 @@ test('NPC の一日の予定: HP が間の値の NPC は朝もダイナーに向
   assert.equal(isAway(npc), false);
   assert.equal(npc.hp, expected);
 });
+
+/**
+ * 本番の地図の街（NPC 2人）で、縄張り持ち ACE（縄張り 0）の近くの「縄張りの中の点」と「縄張りの外の点」の組を探す。
+ * 外の点は ACE の縄張りの外の立てる点（town.candidates）で、中の点との距離が見せに行く距離（COIN.noticeDots）以内。
+ * @param {object} town 街の状態
+ * @returns {{ inside: {x: number, y: number}, outside: {x: number, y: number} }} 組
+ */
+function insideAndOutsideNear(town) {
+  const territory = town.territories[0];
+  for (const out of town.candidates) {
+    if (isInTerritory(town.map, territory, out)) continue;
+    for (const inn of territory.spots) {
+      const d = Math.hypot(out.x - inn.x, out.y - inn.y);
+      if (d > 0 && d <= COIN.noticeDots / 2) return { inside: inn, outside: out };
+    }
+  }
+  throw new Error('縄張りの境の近くの組が見つからない');
+}
+
+/**
+ * 縄張りの中の別の立てる点のうち、基準の点から見せに行く距離の半分以内の点を返す。
+ * @param {object} town 街の状態
+ * @param {{x: number, y: number}} base 基準の点
+ * @returns {{x: number, y: number}} 縄張り 0 の中の別の点
+ */
+function otherSpotNear(town, base) {
+  const found = town.territories[0].spots.find((s) => {
+    const d = Math.hypot(s.x - base.x, s.y - base.y);
+    return d > 0 && d <= COIN.noticeDots / 2;
+  });
+  if (!found) throw new Error('近くの別の点が無い');
+  return found;
+}
+
+/**
+ * 本番の地図で、縄張り持ち ACE を縄張りの中に・相手（BRUNO）を指定の点に置いた街を作る。乱数の next を常に 0（確率の判断が必ず当たる）にし、
+ * プレイヤーは遠くに置く。
+ * @param {{x: number, y: number}} acePoint ACE を置く点
+ * @param {{x: number, y: number}} otherPoint 相手を置く点
+ * @returns {{ town: object, ace: object, other: object }} 街・ACE・相手（BRUNO）
+ */
+function territoryTown(acePoint, otherPoint) {
+  const town = createTown({ seed: 3, npcCount: 2 });
+  town.rng.next = () => 0;
+  const [, ace, other] = town.people;
+  ace.x = acePoint.x;
+  ace.y = acePoint.y;
+  other.x = otherPoint.x;
+  other.y = otherPoint.y;
+  town.player.x = 16 * 3;
+  town.player.y = 16 * 4;
+  return { town, ace, other };
+}
+
+/**
+ * ACE から出たオファー（見せに行く近づき）を探す。
+ * @param {object} town 街の状態
+ * @param {object} ace ACE
+ * @returns {object|undefined} オファー
+ */
+function offerFrom(town, ace) {
+  return town.exchange.offers.find((o) => o.from === ace);
+}
+
+test('縄張り持ちは縄張りの外の相手（NPC・プレイヤー）に見せに行かず、縄張りの中の相手には見せに行く', () => {
+  const probe = createTown({ seed: 3, npcCount: 2 });
+  const { inside, outside } = insideAndOutsideNear(probe);
+
+  // 縄張りの外の NPC：確率が必ず当たる乱数でも近づきが始まらない
+  const outNpc = territoryTown(inside, outside);
+  for (let t = 0; t < 5; t += 1) stepTown(outNpc.town, NONE, DT);
+  assert.equal(offerFrom(outNpc.town, outNpc.ace), undefined);
+
+  // 縄張りの外のプレイヤー
+  const outPlayer = territoryTown(inside, outside);
+  outPlayer.town.player.x = outside.x;
+  outPlayer.town.player.y = outside.y;
+  outPlayer.other.x = 16 * 60;
+  outPlayer.other.y = 16 * 40;
+  for (let t = 0; t < 5; t += 1) stepTown(outPlayer.town, NONE, DT);
+  assert.equal(offerFrom(outPlayer.town, outPlayer.ace), undefined);
+
+  // 縄張りの中の NPC：近づきが始まる
+  const inNpc = territoryTown(inside, otherSpotNear(probe, inside));
+  stepTown(inNpc.town, NONE, DT);
+  const offer = offerFrom(inNpc.town, inNpc.ace);
+  assert.ok(offer, '縄張りの中の相手に見せに行かない');
+  assert.equal(offer.to, inNpc.other);
+
+  // 縄張りの中のプレイヤー
+  const inPlayer = territoryTown(inside, otherSpotNear(probe, inside));
+  inPlayer.town.player.x = inPlayer.other.x;
+  inPlayer.town.player.y = inPlayer.other.y;
+  inPlayer.other.x = 16 * 60;
+  inPlayer.other.y = 16 * 40;
+  stepTown(inPlayer.town, NONE, DT);
+  const toPlayer = offerFrom(inPlayer.town, inPlayer.ace);
+  assert.ok(toPlayer, '縄張りの中のプレイヤーに見せに行かない');
+  assert.equal(toPlayer.to, inPlayer.town.player);
+});

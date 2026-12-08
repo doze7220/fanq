@@ -8,7 +8,7 @@ import { createRng, nextSeed } from './rng.js';
 import { TOWN_MAP } from './townMap.js';
 import { createPerson, walkPerson } from './people.js';
 import { createWander, standCandidates } from './npcWander.js';
-import { createTerritories } from './territory.js';
+import { createTerritories, mayApproach } from './territory.js';
 import { createClock, advanceClock } from './clock.js';
 import {
   equipLiving,
@@ -165,7 +165,8 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territo
  * 7 を 5 の後にして、そのティックに受けたオファーをすぐ始める（accepted のまま残さない）。
  * 8 を 9 の前にして、プレイヤーに見せてくる判断を NPC 同士の判断より先に回す（8 で近づき始めた NPC はやり取りの途中になり、9 の候補から外れる）。
  * 9 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
- * 乱数：7 の種と 9 の判断が街の乱数を引く。プレイヤーのいる accepted のオファーは 7 では扱わない（シーンが beginPlayerFight で取り出す）。
+ * 8・9 は縄張り持ちが縄張りの外の相手に見せに行かないよう、territory.js の mayApproach を渡す（偽の組は乱数を引かない）。
+ * 乱数：7 の種と 8・9 の判断（mayApproach が真の組だけ）が街の乱数を引く。プレイヤーのいる accepted のオファーは 7 では扱わない（シーンが beginPlayerFight で取り出す）。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ x: number, y: number }} input 歩く向き（各 -1・0・1。keymap.js の moveInput の結果）
  * @param {number} dt 経過時間（ミリ秒）
@@ -198,11 +199,17 @@ export function stepTown(town, input, dt, view = null) {
   if (!isAway(town.player)) {
     for (const person of town.people) {
       if (person === town.player || isAway(person)) continue;
-      considerChallenge(ex, person, town.player, town.rng, dt, { autoAnswer: false });
+      considerChallenge(ex, person, town.player, town.rng, dt, {
+        autoAnswer: false,
+        mayApproach: (challenger, target) => mayApproach(town, challenger, target),
+      });
     }
   }
   const npcs = town.people.filter((p) => p !== town.player && !isAway(p));
-  considerChallengesAmong(ex, npcs, town.rng, dt, { perSec: COIN.npcChallengePerSec });
+  considerChallengesAmong(ex, npcs, town.rng, dt, {
+    perSec: COIN.npcChallengePerSec,
+    mayApproach: (challenger, target) => mayApproach(town, challenger, target),
+  });
 }
 
 /**
