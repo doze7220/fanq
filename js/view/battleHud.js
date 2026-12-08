@@ -96,7 +96,7 @@ function drawFighterBars(ctx, fighter, onRight, plate) {
 }
 
 /**
- * 戦闘の表示を描く。二人のバー（左に立つ人＝右向きが左上、右に立つ人＝左向きが右上。向きは戦闘の間変わらないのでバーの左右も変わらない）、上端の中央に残り時間、決着していれば画面の中央に勝敗の文字。状態は読むだけ。
+ * 戦闘の表示を描く。二人のバー（左に立つ人＝右向きが左上、右に立つ人＝左向きが右上。向きは戦闘の間変わらないのでバーの左右も変わらない）、各バーの下に順位と名前、上端の中央に残り時間、決着していれば画面の中央に勝敗の文字。状態は読むだけ。
  * @param {CanvasRenderingContext2D} ctx 描く先
  * @param {import('../rules/battle.js').Battle} battle 戦闘の状態（読むだけ）
  * @param {import('./nameplateView.js').Nameplate[]} nameplates 二人の順位と名前（battle.fighters と同じ順。各バーの下に描く）
