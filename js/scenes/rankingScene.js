@@ -42,7 +42,7 @@ export class RankingScene extends Scene {
       const isPlayer = entry.id === player.id;
       return {
         rank: entry.rank,
-        name: isPlayer ? null : (person?.name ?? null),
+        name: person?.name ?? '',
         isPlayer,
         wins: entry.wins,
         losses: entry.losses,

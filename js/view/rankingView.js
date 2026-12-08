@@ -8,7 +8,7 @@ import { SCREEN, RANKING_VIEW } from '../tuning.js';
  * 表の1行分。
  * @typedef {object} RankingRow
  * @property {number} rank 1 始まりの順位
- * @property {string|null} name 名前（プレイヤーは null で、「あなた」と描く）
+ * @property {string} name 名前（プレイヤーも人の状態の名前。描くだけ）
  * @property {boolean} isPlayer プレイヤーの行か
  * @property {number} wins 勝ち数
  * @property {number} losses 負け数
@@ -20,12 +20,6 @@ import { SCREEN, RANKING_VIEW } from '../tuning.js';
  * @type {string}
  */
 const TITLE_TEXT = 'ランキング';
-
-/**
- * プレイヤーの行の名前の文字。
- * @type {string}
- */
-const PLAYER_NAME = 'あなた';
 
 /**
  * 閉じる案内のキーの後ろに付ける文字。
@@ -98,7 +92,7 @@ export function drawRankingTable(ctx, rows, closeKeyLabel) {
     ctx.fillStyle = row.isPlayer ? TABLE_COLORS.playerText : TABLE_COLORS.text;
     drawColumns(ctx, left, y, [
       String(row.rank),
-      row.isPlayer ? PLAYER_NAME : (row.name ?? ''),
+      row.name,
       String(row.wins),
       String(row.losses),
       String(row.coins),
