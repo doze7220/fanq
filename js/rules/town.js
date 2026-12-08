@@ -166,7 +166,7 @@ export function createTown({ seed, npcCount = NPC.count, map = TOWN_MAP, territo
  * 8 を 9 の前にして、プレイヤーに見せてくる判断を NPC 同士の判断より先に回す（8 で近づき始めた NPC はやり取りの途中になり、9 の候補から外れる）。
  * 9 を最後にして、そのティックに始まった近づきの歩きは次のティックから。
  * 8・9 は縄張り持ちが縄張りの外の相手に見せに行かないよう、territory.js の mayApproach を渡す（偽の組は乱数を引かない）。
- * 乱数：7 の種と 8・9 の判断（mayApproach が真の組だけ）が街の乱数を引く。プレイヤーのいる accepted のオファーは 7 では扱わない（シーンが beginPlayerFight で取り出す）。
+ * 乱数：4 の stepRoutine のうろつき（行き先を選ぶときのねぐらの割合・行き先・止まる時間。縄張りへの道のりを求めて歩く間は引かず、道のりが無い間の待ちのうろつきは引く）、7 の種、8・9 の判断（mayApproach が真の組だけ）が街の乱数を引く。プレイヤーのいる accepted のオファーは 7 では扱わない（シーンが beginPlayerFight で取り出す）。
  * @param {Town} town 街の状態（書き換える）
  * @param {{ x: number, y: number }} input 歩く向き（各 -1・0・1。keymap.js の moveInput の結果）
  * @param {number} dt 経過時間（ミリ秒）

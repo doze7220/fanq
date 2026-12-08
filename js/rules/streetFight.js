@@ -87,7 +87,7 @@ export function streetFighters(town) {
  * 進行中の NPC 同士のファイトの二人の組を返す（読むだけ。書き換えない。毎回新しい配列）。
  * 進行中の NPC 同士のファイトの二人の組を読むのはここだけ（シーン・描画で town.streetFights を数え直さない。
  * ファイトの持ち方が変わってもここを直せば済む）。決着して stepStreetFights が town.streetFights から外したファイトは読めない。
- * 画面の外で始まったファイトも読める。
+ * 画面に映っているかによらず、進行中のファイトはすべて読める。
  * @param {import('./town.js').Town} town 街の状態（読むだけ）
  * @returns {Array<[number, number]>} 組ごとの、戦っている二人の人の番号（添字 0 が見せた側）。並びは town.streetFights の並び（始まった順）
  */

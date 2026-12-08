@@ -70,7 +70,8 @@ function lineClear(map, x0, y0, x1, y1) {
 
 /**
  * 候補から行き先を選び、歩く状態にする。まっすぐ通れるものを NPC.pickTries 回まで引き直して選び、
- * 見つからなければ最後に引いたものにする。候補が無ければ何もしない。
+ * 見つからなければ最後に引いたものにする。
+ * 候補が空なら歩かず、行き先なしで rest にして止まる時間を rng.range で1回引く。
  * 乱数の引き方：home が null でも空でもないときだけ、最初に rng.next() を1回引き、homeRatio より小さければ
  * home を、そうでなければ candidates を候補にする。その後は候補から int で選ぶ（home が無ければ next() は引かない）。
  * @param {object} map 街の地図

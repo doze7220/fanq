@@ -349,7 +349,7 @@ test('戦っている二人は、確率が必ず当たる条件でも、ほか�
 test('stepTown で NPC 同士が見せ合ってファイトになり、決着する。プレイヤーがいなくても（早回し）NPC 同士のファイトが起きる', () => {
   const town = makeTown(5, 3);
   const ticks = tickUntil(town, () => town.streetFights.length > 0, 6000);
-  assert.ok(ticks > 0, '画面の中のファイトが始まっていない');
+  assert.ok(ticks > 0, 'ファイトが始まっていない');
   assert.equal(tickUntil(town, () => town.streetFights.length === 0, 6000) > 0, true);
   const away = makeTown(5, 3);
   knockOut(away, away.player);

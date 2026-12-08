@@ -738,7 +738,7 @@ test('NPC の一日の予定: HP が間の値の NPC は朝もダイナーに向
 
 /**
  * 本番の地図の街（NPC 2人）で、縄張り持ち ACE（縄張り 0）の近くの「縄張りの中の点」と「縄張りの外の点」の組を探す。
- * 外の点は ACE の縄張りの外の立てる点（town.candidates）で、中の点との距離が見せに行く距離（COIN.noticeDots）以内。
+ * 外の点は ACE の縄張りの外の立てる点（town.candidates）で、中の点との距離が見せに行く距離の半分（COIN.noticeDots / 2）以内。
  * @param {object} town 街の状態
  * @returns {{ inside: {x: number, y: number}, outside: {x: number, y: number} }} 組
  */
