@@ -7,13 +7,15 @@ import assert from 'node:assert/strict';
 import { CLOCK, COIN, LIVING } from '../js/tuning.js';
 import { TOWN_MAP } from '../js/rules/townMap.js';
 import { canStand } from '../js/rules/walkable.js';
-import { PERIODS, HOUR_MS, hoursToMs } from '../js/rules/clock.js';
+import { PERIODS, HOUR_MS, dayOf, hoursToMs } from '../js/rules/clock.js';
+import { OFFER_PHASES, askedBy } from '../js/rules/coinExchange.js';
 import { AWAY_REASONS, isAway, knockOut, msUntilReturn } from '../js/rules/living.js';
 import {
   createTown,
   stepTown,
   playerAct,
   playerPresentCoin,
+  playerRefuseCoin,
   beginPlayerFight,
   endPlayerFight,
 } from '../js/rules/town.js';
@@ -215,4 +217,65 @@ test('早回し: プレイヤーが暗転でいない24時間の間にも NPC �
   assert.ok(total > 0, 'NPC 同士のファイトが起きていない');
   assert.notDeepEqual(a.order, a.initialOrder);
   assert.deepEqual(runAwayDay(8), a);
+});
+
+test('寝ている間の早回しで日付をまたぐと、前の日にプレイヤーに断られた NPC が、目覚めた後にまた見せてくる', () => {
+  const whole = { colMin: 0, colMax: TOWN_MAP.cols - 1, rowMin: 0, rowMax: TOWN_MAP.rows - 1 };
+  const dt = 1000 / 60;
+  const town = createTown({ seed: 2, npcCount: 1, territoryRects: Array.from({ length: 5 }, () => whole) });
+  town.rng.next = () => 0;
+  const npc = town.people[1];
+  const ex = town.exchange;
+  // 0日目の終わり（寝る時間の半分の手前、さらに1分の余裕）。寝ている間に日付が変わる。
+  town.clock.ms = CLOCK.dayMs - hoursToMs(LIVING.sleepHours / 2) - 60000;
+  standAtEntrance(town, town.player, 'motel');
+  town.player.hp = 10;
+  /**
+   * NPC をプレイヤーの右隣（見せられる距離）に置き直す。
+   * @returns {void}
+   */
+  const placeNpc = () => {
+    npc.x = town.player.x + 10;
+    npc.y = town.player.y;
+    assert.ok(canStand(town.map, npc.x, npc.y), 'NPC を立てる所に置けない');
+  };
+  placeNpc();
+  /**
+   * NPC からプレイヤーへの、断った印でないオファーがあるか。
+   * @returns {boolean} あれば true
+   */
+  const offering = () => ex.offers.some((o) => o.from === npc && o.to === town.player && o.phase !== OFFER_PHASES.declined);
+
+  let asked = false;
+  for (let t = 0; t < 600 && !asked; t += 1) {
+    stepTown(town, NONE, dt);
+    asked = askedBy(ex, town.player) !== null;
+  }
+  assert.ok(asked, 'NPC が見せてこない');
+  const day = dayOf(town.clock);
+  assert.equal(day, 0);
+  playerRefuseCoin(town);
+  assert.deepEqual(ex.refusals, [{ fromId: npc.id, toId: town.player.id, day }], '断った覚えが付いた');
+  // 断った印が消えるまで進める（寝る操作が答えを待つオファーを受けてしまわないように）。
+  for (let t = 0; t < Math.ceil((COIN.refuseShowMs + 500) / dt); t += 1) {
+    stepTown(town, NONE, dt);
+    assert.equal(offering(), false, '同じ日のうちに見せてきた');
+  }
+  assert.equal(askedBy(ex, town.player), null);
+  standAtEntrance(town, town.player, 'motel');
+  playerAct(town);
+  assert.equal(town.player.away.reason, AWAY_REASONS.sleep);
+
+  fastForwardWhileAway(town);
+  assert.equal(isAway(town.player), false);
+  assert.equal(dayOf(town.clock), day + 1, '寝ている間に日付が変わった');
+  assert.deepEqual(ex.refusals.map((r) => r.day), [day], '覚えは前の日のまま');
+
+  placeNpc();
+  let offered = offering();
+  for (let t = 0; t < Math.ceil(3000 / dt) && !offered; t += 1) {
+    stepTown(town, NONE, dt);
+    offered = offering();
+  }
+  assert.ok(offered, '日付が変わった後も NPC が見せてこない');
 });

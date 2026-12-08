@@ -13,7 +13,8 @@ import { stageToTown } from '../js/rules/townStage.js';
 import { footRange } from '../js/rules/battleStage.js';
 import { playerStats } from '../js/rules/fighterStats.js';
 import { OFFER_PHASES, approachingTo, askedBy, isEngaged, showCoin, startApproach } from '../js/rules/coinExchange.js';
-import { PERIODS, clockReading, periodOf, hoursToMs, periodStamp } from '../js/rules/clock.js';
+import { PERIODS, clockReading, dayOf, periodOf, hoursToMs, periodStamp } from '../js/rules/clock.js';
+import { fastForwardTown } from '../js/rules/fastForward.js';
 import { AWAY_REASONS, isAway, knockOut, msUntilReturn } from '../js/rules/living.js';
 import { rankOf, rankCount } from '../js/rules/ranking.js';
 import {
@@ -429,6 +430,110 @@ test('街で NPC が見せてくる流れ: 同じ種なら毎ティックのオ�
       if (o.phase === 'declined') continue; // 断った印の間のオファーは残る
       assert.ok(!(o.from === challenger && o.to === town.player), `tick ${t}`);
     }
+  }
+});
+
+/**
+ * 断られた覚えの確かめ用に、開けた地図に NPC を npcCount 人作り、プレイヤーの近くに置く（二人目からは6ドットずつ右）。
+ * 乱数の next は常に 0（確率の判断が必ず当たる）にし、NPC 同士は長いしばらく見せない時間を付けて見せ合わないようにする
+ * （プレイヤーへの見せてくる判断だけを確かめるため）。
+ * @param {number} npcCount NPC の数
+ * @returns {{ town: object, spots: Array<{x: number, y: number}> }} 街と、NPC ごとの待ち位置（town.people[i + 1] の位置）
+ */
+function refusalTown(npcCount) {
+  const town = createTown({ seed: 5, npcCount, map: openMap(), territoryRects: wholeMapRects() });
+  town.rng.next = () => 0;
+  const npcs = town.people.slice(1);
+  const spots = npcs.map((_, i) => ({ x: town.player.x + 10 + i * 6, y: town.player.y }));
+  npcs.forEach((p, i) => {
+    p.x = spots[i].x;
+    p.y = spots[i].y;
+  });
+  for (let i = 0; i < npcs.length; i += 1) {
+    for (let j = i + 1; j < npcs.length; j += 1) {
+      town.exchange.cooldowns.push({ aId: npcs[i].id, bId: npcs[j].id, leftMs: 1e9 });
+    }
+  }
+  return { town, spots };
+}
+
+/**
+ * 街を ms ミリ秒（ティックの切り上げ）進める。やり取りの途中でない NPC は毎ティックの前に待ち位置へ置き直す（プレイヤーの近くに居続けさせる）。
+ * @param {object} town 街の状態
+ * @param {Array<{x: number, y: number}>} spots NPC ごとの待ち位置
+ * @param {number} ms 進める時間（ミリ秒）
+ * @param {function(number): void} [onTick] 各ティックの後に呼ぶ（引数はティックの番号）
+ * @returns {void}
+ */
+function tickHeld(town, spots, ms, onTick = () => {}) {
+  const ticks = Math.ceil(ms / DT);
+  for (let t = 0; t < ticks; t += 1) {
+    town.people.slice(1).forEach((p, i) => {
+      if (!isEngaged(town.exchange, p) && approachingTo(town.exchange, p) === null) {
+        p.x = spots[i].x;
+        p.y = spots[i].y;
+      }
+    });
+    stepTown(town, NONE, DT);
+    onTick(t);
+  }
+}
+
+test('断った NPC は、V でも答えずの時間切れでも、同じ日のうちはプレイヤーに見せてこず、断られていない NPC は見せてくる', () => {
+  for (const mode of ['refuse', 'timeout']) {
+    const { town, spots } = refusalTown(2);
+    const ex = town.exchange;
+    let challenger = null;
+    const ticks = Math.ceil(10000 / DT);
+    for (let t = 0; t < ticks && challenger === null; t += 1) {
+      tickHeld(town, spots, DT);
+      const offer = askedBy(ex, town.player);
+      if (offer) challenger = offer.from;
+    }
+    assert.ok(challenger, `NPC が見せてこない（${mode}）`);
+    const other = town.people.slice(1).find((p) => p !== challenger);
+    const day = dayOf(town.clock);
+    if (mode === 'refuse') playerRefuseCoin(town);
+    else tickHeld(town, spots, COIN.answerMs + 500);
+    assert.deepEqual(ex.refusals.filter((r) => r.fromId === challenger.id), [{ fromId: challenger.id, toId: town.player.id, day }], mode);
+
+    let otherOffered = false;
+    tickHeld(town, spots, COIN.refuseCooldownMs + 5000, () => {
+      for (const o of ex.offers) {
+        if (o.phase === OFFER_PHASES.declined || o.to !== town.player) continue;
+        assert.notEqual(o.from, challenger, `断った NPC が見せてきた（${mode}）`);
+        if (o.from === other) otherOffered = true;
+      }
+    });
+    assert.equal(dayOf(town.clock), day, '日付が変わっていない');
+    assert.ok(otherOffered, `断られていない NPC が見せてこない（${mode}）`);
+  }
+});
+
+test('断られた翌日（日付が変わった後）は、断った NPC がまたプレイヤーに見せてくる', () => {
+  for (const mode of ['refuse', 'timeout']) {
+    const { town, spots } = refusalTown(1);
+    const ex = town.exchange;
+    const npc = town.people[1];
+    for (let t = 0; t < Math.ceil(10000 / DT) && askedBy(ex, town.player) === null; t += 1) tickHeld(town, spots, DT);
+    assert.ok(askedBy(ex, town.player), `NPC が見せてこない（${mode}）`);
+    const day = dayOf(town.clock);
+    if (mode === 'refuse') playerRefuseCoin(town);
+    else tickHeld(town, spots, COIN.answerMs + 500);
+    assert.deepEqual(ex.refusals, [{ fromId: npc.id, toId: town.player.id, day }], `断った覚えが付いた（${mode}）`);
+    tickHeld(town, spots, COIN.refuseCooldownMs + 1000, () => {
+      assert.ok(!ex.offers.some((o) => o.from === npc && o.to === town.player && o.phase !== OFFER_PHASES.declined), mode);
+    });
+    assert.equal(dayOf(town.clock), day);
+
+    fastForwardTown(town, (day + 1) * CLOCK.dayMs - town.clock.ms + 100);
+    assert.equal(dayOf(town.clock), day + 1, '日付が1つ進んだ');
+    assert.deepEqual(ex.refusals.map((r) => r.day), [day], '覚えは前の日のまま');
+    let offered = ex.offers.some((o) => o.from === npc && o.to === town.player && o.phase !== OFFER_PHASES.declined);
+    tickHeld(town, spots, 3000, () => {
+      if (ex.offers.some((o) => o.from === npc && o.to === town.player && o.phase !== OFFER_PHASES.declined)) offered = true;
+    });
+    assert.ok(offered, `日付が変わっても NPC が見せてこない（${mode}）`);
   }
 });
 
