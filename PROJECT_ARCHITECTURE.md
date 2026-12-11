@@ -27,10 +27,18 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 │   ├── rules/      ゲームのルール（状態と計算）。oz・DOM・Canvas に依存せず、Node だけで動く
 │   ├── scenes/     シーン（Scene の継承）。rules の状態を描き、入力を rules への操作に置き換える
 │   └── view/       描画の部品（ドット絵のデータと焼き付け・カメラ・奥行きの順の描画・街と人の描き方など、シーンが描くときに使うもの。1つのシーンだけが使うものも置く）
-├── oz/             OZ Engine（配布物。変更しない。資料の入口は oz/README.md）
+├── oz/             OZ Engine（配布物。変更しない）
+│   ├── README.md   oz/ の入口の資料（読む順番・読んでよい所）
+│   ├── ENGINE_API.md・ENGINE_API_UI.md・ENGINE_API_THREE.md  エンジンの使い方（本体・UI 部品・3D の層）
+│   ├── VERSION・FINGERPRINTS.txt  版と指紋の一覧
+│   ├── index.js    エンジンの入口（import map の oz）
+│   ├── src/        エンジンの内部（読まない）
+│   ├── three/      3D の層
+│   └── tools/      決まりの検査の共通の部分とエンジンの標準の決まり
 ├── assets/         画像・音・スプライトJS（スクリプトの生成物を含む）
 ├── test/           自動テスト（node:test。test/<名前>.test.js）
-├── tools/          開発用のスクリプト（決まりの検査など）。ゲームからは使わない
+├── tools/
+│   └── check.mjs   決まりの検査の入口（tools/ の中はこのファイルだけ）。ゲームからは使わない
 ├── .claude/        セッションの手順（スキル）とサブエージェントの定義
 ├── _doc/           発注者・設計AI用の資料（企画メモ・手順書・テンプレート）
 └── _log/
@@ -43,9 +51,10 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
   * `js/scenes/` → `js/scenes/`・`js/rules/`・`js/view/`・`js/tuning.js`・`js/names.js`・`js/keymap.js`・`oz`・`assets/`
   * `js/view/` → `js/view/`・`js/tuning.js`・`js/names.js`・`oz`・`assets/`
   * `js/rules/` → `js/rules/`・`js/tuning.js`
-  * `test/` → `js/rules/`・`js/view/`（`oz` を import しないものだけ）・`js/tuning.js`・`tools/`・`node:*`
-  * `tools/` → `tools/`・`node:*`
+  * `test/` → `js/rules/`・`js/view/`（`oz` を import しないものだけ）・`js/tuning.js`・`tools/check.mjs`・`node:*`
+  * `tools/check.mjs` → `oz/tools/`・`node:*` だけ（ゲーム側の `js/` と `test/` は `oz/tools/` を import しない）
 * `index.html` が読むのは `js/main.js`・`oz/`・`assets/` だけ。`test/`・`tools/` を読まない。
+* `index.html` の import map は `oz`（→ `oz/index.js`）と `assets/`（→ `assets/`）の2つで、上の `oz`・`assets/` はこの名前で import する。ゲーム側は `oz/three`・`three` を import しない。
 
 ---
 
@@ -74,7 +83,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 ---
 
 ### 3. ソースの引き方
-* **ファイルの一覧と責務**：各ソースファイルの先頭の責務定義（3行以内）を並べて読む。Bash で `for f in $(git ls-files -co --exclude-standard 'js/*.js' 'test/*.js' 'tools/*.mjs'); do echo "== $f"; head -3 "$f"; done`
+* **ファイルの一覧と責務**：各ソースファイルの先頭の責務定義（3行以内）を並べて読む。Bash で `for f in $(git ls-files -co --exclude-standard 'js/*.js' 'test/*.js' 'tools/check.mjs'); do echo "== $f"; head -3 "$f"; done`
 * **複数のファイルに書き足す手順**：その種類の一覧・表を持つファイルの先頭のコメントにある。`tools/check.mjs`
-* **エンジンの使い方**：`oz/README.md`（エンジンの資料の入口）から読み、`oz/ENGINE_API.md` と分冊（`oz/ENGINE_API_UI.md`・`oz/ENGINE_API_THREE.md`）の必要な章だけを読む。
+* **エンジンの使い方**：REQ で参照してよい資料は `oz/README.md`（入口）・`oz/ENGINE_API.md` と分冊（`oz/ENGINE_API_UI.md`・`oz/ENGINE_API_THREE.md`）だけ。`oz/README.md` から読み、必要な章だけを読む。
 * **動かし方**：リポジトリのルートで静的サーバを立て、`index.html` を開く（`file://` では ES Modules が動かない）。
