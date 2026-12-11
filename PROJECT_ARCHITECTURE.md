@@ -32,7 +32,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 │   ├── ENGINE_API.md・ENGINE_API_UI.md・ENGINE_API_THREE.md  エンジンの使い方（本体・UI 部品・3D の層）
 │   ├── VERSION・FINGERPRINTS.txt  版と指紋の一覧
 │   ├── index.js    エンジンの入口（import map の oz）
-│   ├── src/        エンジンの内部（読まない）
+│   ├── src/        エンジンの内部
 │   ├── three/      3D の層
 │   └── tools/      決まりの検査の共通の部分とエンジンの標準の決まり
 ├── assets/         画像・音・スプライトJS（スクリプトの生成物を含む）

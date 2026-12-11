@@ -61,7 +61,7 @@
   | `HTML_ALLOWED_REFS`（許す一覧） | `HTML_FORBIDDEN_REFS`（拒否の一覧）に写せるだけ写す | 新しい表には許す一覧の口が無い。拒否の一覧で書けない分（`js/` 直下の新しいファイル・ルートのファイル・層の地図に無いフォルダ）は口が無いので「検査しないもの」に書く。`tools/**`・`oz/tools/**` は標準の決まりが受け持つ |
   | `FORBIDDEN_TOKENS` の `localStorage`（範囲 `oz/**`・`js/**`） | 消す | `js/` の分は標準の決まりが受け持つ（7-2：二重に出るため書かない）。`oz/` の分は `oz/` を集めなくなった |
   | `FORBIDDEN_TOKENS` の `AudioContext`・`webkitAudioContext` | 消す | 同上 |
-  | `FORBIDDEN_TOKENS` の URL の読み取り・乱数の範囲の `oz/**` | 範囲から除く（行は残す） | `oz/` を集めなくなった |
+  | `FORBIDDEN_TOKENS` の URL の読み取りの範囲の `oz/**` | 範囲から除く（行は残す。乱数の行の範囲は元から `js/**` で変えない） | `oz/` を集めなくなった |
   | `FORBIDDEN_TOKENS` の「利用側の基礎処理」（`js/**`） | 消す | 標準の決まりが受け持つ |
   | `FORBIDDEN_TOKENS` の「時間の取得」の `performance.now`・`Date.now`・`new Date()`・`.timeStamp` の行と `.currentTime` の行 | 消す | `js/` の分は標準の決まりが受け持つ（標準の決まりは `js/` のどこでも `.currentTime` を許さない。今の表も `js/` では許していなかった）。`oz/` の分（`allowedIn` の `oz/src/GameLoop.js`・`oz/src/Time.js`・`oz/src/Sound.js`）は `oz/` を集めなくなった |
   | `FORBIDDEN_TOKENS` の「時間の取得」の `requestAnimationFrame`（範囲 `oz/**`） | 消す | `oz/` を集めなくなった（`js/` の `requestAnimationFrame` は標準の決まりの「利用側の基礎処理」が受け持つ） |
@@ -286,7 +286,7 @@
         *   先頭の責務定義を直す（2章 要件3）。足した定数・関数には JSDoc を書く。
 
 *   **作業結果（実施）** :
-    *   `./tools/check.mjs` を全体書き直し（責務定義・先頭のコメント（使い方・書き足す手順・検査しないもの）・`RULES`・`checkFiles`・`runGameCheckIfDirect`）。表は 2章 要件1 のとおり。「目印の部分を消しても起動できること」は追加仕様（要件1）により「検査しないもの」に書かず、エンジンのリポジトリの名残も書いていない。
+    *   `./tools/check.mjs` を全体書き直し（責務定義・先頭のコメント（使い方・書き足す手順・検査しないもの）・`RULES`・`checkFiles`・`runGameCheckIfDirect`）。表は 2章 要件1 のとおり。「目印の部分を消しても起動できること」は、FANQ の憲法3章に当たる項目が無い（エンジンのリポジトリの名残）ため「検査しないもの」から外した（計画書の監査で残った軽微な点として、実装統括AIがタスク1の実行時に追加で指示した）。「検査しないもの」に書かず、エンジンのリポジトリの名残も書いていない。
     *   `./test/check.test.js`：責務定義を直し、キーコードのテストを消し、「取り除いた行」のテストの assert（Storage・Sound の音量は0件、`js/` の localStorage は1件）を「標準の決まり」のテストに移し、`index.html` の拒否（`js/names.js`・`_doc/`）・URLSearchParams・テストのグローバル・標準の決まり（`localStorage`・`AudioContext`・`Date.now`・`addEventListener`・`window.x = 1`、`oz/src`・`oz/tools`・`three`・`oz/three` の import、`oz/tools/` の HTML 参照、`test/` の `localStorage` は0件）のテストを足した。
     *   結果：`node --check`（2ファイル）・`node --test`（408 件すべて通る）・`node tools/check.mjs`（`check: OK（107 ファイル）`、違反0件。タスク3は違反なしで直すものなしの見込み）。
     *   開発資料への影響：計画の「開発資料の更新予定」のとおり（追加なし）。
@@ -327,6 +327,7 @@
 *   **作業結果（実施）** :
     *   `PROJECT_ARCHITECTURE.md` を更新：1章のフォルダ構造（`oz/` の中身・`tools/check.mjs`）、import の向き（`test/` の `tools/check.mjs`・`tools/check.mjs` → `oz/tools/`・`node:*`・import map の項）、3章（エンジンの使い方を REQ で参照してよい資料の形に、コマンドを `'tools/check.mjs'` に）。2章は変更なし。
     *   `node tools/check.mjs` は `check: OK（107 ファイル）`（終了コード 0。開発資料の大きさの検査を含む）。
+    *   通しの監査の指摘を受けて直したこと：1章の `src/` の「（読まない）」を削除（禁止は憲法3章にある）。タスク1の作業結果の理由の書き方と、2章の表の `oz/**` を除く行の範囲（URL の行だけ）を事実に合わせた。
 
 ## 5. 懸念事項・要確認ポイント
 * **キーコードの検査を外した**：今の表の `FORBIDDEN_LITERALS`（`js/keymap.js` の外にキーコードを書いたら違反）は、新しい表に当たる項目が無いので、発注者の判断により検査から外す。`js/keymap.js` の外でのキーコードの直書きは監査で見る。発注者がエンジンへの連絡票で、文字列の中身を見る検査の口を頼む予定（連絡票は実装の外で書く）。
