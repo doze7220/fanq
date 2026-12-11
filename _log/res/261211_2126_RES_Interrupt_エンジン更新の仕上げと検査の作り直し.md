@@ -152,7 +152,7 @@
 *   2章は変わらない。反映後に `node tools/check.mjs` の開発資料の検査（本文 5,000 字・項目 300 字）が通ることを確かめる（計画時の本文は改行を除いて約 3,600 字）。
 
 ## 3. タスクリスト
-*   [ ] タスク1: `tools/check.mjs` を `oz/tools/` を呼ぶ形に作り直し、`test/check.test.js` を新しい表に合わせる
+*   [x] タスク1: `tools/check.mjs` を `oz/tools/` を呼ぶ形に作り直し、`test/check.test.js` を新しい表に合わせる
     *   **監査** : あり（表の写し（決まりが黙って外れていないか）とテストの書き直し。同じタスクで行わないと `node --test` が通らない時期ができる）
     *   **対象ファイル** :
         *   `./tools/check.mjs` :（更新。全体を書き直す）
@@ -284,6 +284,12 @@
             *   標準の決まり（1つずつ）：`js/scenes/a.js` の `localStorage`（`責務の持ち主` 1件）・`new AudioContext()`（`責務の持ち主` 1件）・`Date.now()`（`時間の取得` 1件）・`addEventListener`（`利用側の基礎処理` 1件）・`window.x = 1;`（`windowへの追加` 1件）。`test/a.test.js` の `const localStorage = 1;` は `責務の持ち主` 0件。
             *   標準の決まりの import の拒否：`js/scenes/a.js` からの `import '../../oz/src/Engine.js'`・`import '../../oz/tools/checkGame.mjs'`・`import 'three'`・`import 'oz/three'` がそれぞれ `importの向き` 1件。`js/rules/a.js` からの `import 'three'` も1件（`DEPENDENCIES` の行の違いで変わらないこと）。
         *   先頭の責務定義を直す（2章 要件3）。足した定数・関数には JSDoc を書く。
+
+*   **作業結果（実施）** :
+    *   `./tools/check.mjs` を全体書き直し（責務定義・先頭のコメント（使い方・書き足す手順・検査しないもの）・`RULES`・`checkFiles`・`runGameCheckIfDirect`）。表は 2章 要件1 のとおり。「目印の部分を消しても起動できること」は追加仕様（要件1）により「検査しないもの」に書かず、エンジンのリポジトリの名残も書いていない。
+    *   `./test/check.test.js`：責務定義を直し、キーコードのテストを消し、「取り除いた行」のテストの assert（Storage・Sound の音量は0件、`js/` の localStorage は1件）を「標準の決まり」のテストに移し、`index.html` の拒否（`js/names.js`・`_doc/`）・URLSearchParams・テストのグローバル・標準の決まり（`localStorage`・`AudioContext`・`Date.now`・`addEventListener`・`window.x = 1`、`oz/src`・`oz/tools`・`three`・`oz/three` の import、`oz/tools/` の HTML 参照、`test/` の `localStorage` は0件）のテストを足した。
+    *   結果：`node --check`（2ファイル）・`node --test`（408 件すべて通る）・`node tools/check.mjs`（`check: OK（107 ファイル）`、違反0件。タスク3は違反なしで直すものなしの見込み）。
+    *   開発資料への影響：計画の「開発資料の更新予定」のとおり（追加なし）。
 
 ### タスク2: 古い検査の共通の処理の5ファイルを消す
 *   **作業内容（計画）** :

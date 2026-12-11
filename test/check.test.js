@@ -1,4 +1,7 @@
-/** 責務: 決まりの検査（tools/check.mjs の表 RULES）のうち、層の地図・index.html の参照・責務の持ち主の決まりが、違反を出す・出さないを確かめる。 */
+/**
+ * 責務: 決まりの検査（tools/check.mjs の表 RULES と、oz/tools/ が足す標準の決まり）のうち、層の地図・index.html の参照・責務の持ち主・テストのグローバルの決まりと、
+ * 標準の決まりが足されていることが、違反を出す・出さないを確かめる。
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkFiles } from '../tools/check.mjs';
@@ -94,6 +97,8 @@ test('index.html が読んでよい範囲: 許可の外', () => {
   assert.equal(htmlCount('<script type="module" src="./test/a.js"></script>\n'), 1);
   assert.equal(htmlCount('<script type="module" src="./tools/check.mjs"></script>\n'), 1);
   assert.equal(htmlCount('<script type="importmap">{"imports":{"x":"./js/rules/a.js"}}</script>\n'), 1);
+  assert.equal(htmlCount('<script type="module" src="./js/names.js"></script>\n'), 1);
+  assert.equal(htmlCount('<script type="module" src="./_doc/a.js"></script>\n'), 1);
 });
 
 test('責務の持ち主: 乱数', () => {
@@ -103,17 +108,11 @@ test('責務の持ち主: 乱数', () => {
   assert.equal(count('js/scenes/a.js', '// Math.random()\n', OWNER), 0);
 });
 
-test('責務の持ち主: キーコード', () => {
-  assert.equal(count('js/scenes/a.js', "const a = 'KeyA';\n", OWNER), 1);
-  assert.equal(count('js/scenes/a.js', "const a = 'ArrowLeft';\n", OWNER), 1);
-  assert.equal(count('js/keymap.js', "export const A = 'KeyA';\n", OWNER), 0);
-  assert.equal(count('js/scenes/a.js', "const a = 'Keyboard';\n", OWNER), 0);
-  assert.equal(count('js/scenes/a.js', "// 'KeyA'\n", OWNER), 0);
-});
-
 test('責務の持ち主: URL の読み取り', () => {
   assert.equal(count('js/scenes/a.js', 'const a = location.search;\n', OWNER), 1);
   assert.equal(count('js/main.js', 'const a = location.search;\n', OWNER), 0);
+  assert.equal(count('js/scenes/a.js', 'const a = new URLSearchParams(x);\n', OWNER), 1);
+  assert.equal(count('js/main.js', 'const a = new URLSearchParams(x);\n', OWNER), 0);
 });
 
 test('責務の持ち主: 名前の値', () => {
@@ -122,8 +121,34 @@ test('責務の持ち主: 名前の値', () => {
   assert.equal(violations([names, { path: 'js/scenes/a.js', text: `${HEAD}const a = LAYERS.main;\n` }], OWNER).length, 0);
 });
 
-test('取り除いた行: Storage・Sound の音量は違反にならず、localStorage は違反になる', () => {
+test('テストのグローバル', () => {
+  assert.equal(count('test/a.test.js', 'globalThis.foo = 1;\n', 'テストのグローバル'), 1);
+  assert.equal(count('test/a.test.js', 'globalThis.window = {};\n', 'テストのグローバル'), 0);
+  assert.equal(count('test/a.test.js', 'const a = globalThis.foo;\n', 'テストのグローバル'), 0);
+  assert.equal(count('js/scenes/a.js', 'globalThis.foo = 1;\n', 'テストのグローバル'), 0);
+});
+
+test('標準の決まり: js/ の語はそれぞれの決まりの名前で1件', () => {
+  assert.equal(count('js/scenes/a.js', 'const a = localStorage;\n', OWNER), 1);
+  assert.equal(count('js/scenes/a.js', 'const a = new AudioContext();\n', OWNER), 1);
+  assert.equal(count('js/scenes/a.js', 'const a = Date.now();\n', '時間の取得'), 1);
+  assert.equal(count('js/scenes/a.js', 'x.addEventListener("a", f);\n', '利用側の基礎処理'), 1);
+  assert.equal(count('js/scenes/a.js', 'window.x = 1;\n', 'windowへの追加'), 1);
+});
+
+test('標準の決まり: Storage・Sound の使用は違反にならず、test/ の localStorage は対象外', () => {
   assert.equal(count('js/scenes/a.js', 'Storage.save(1);\n', OWNER), 0);
   assert.equal(count('js/scenes/a.js', 'Sound.bgmVolume = 0;\n', OWNER), 0);
-  assert.equal(count('js/scenes/a.js', 'const a = localStorage;\n', OWNER), 1);
+  assert.equal(count('test/a.test.js', 'const a = localStorage;\n', OWNER), 0);
+});
+
+test('標準の決まり: js/ からエンジンの入口以外の import は importの向き で1件', () => {
+  for (const spec of ['../../oz/src/Engine.js', '../../oz/tools/checkGame.mjs', 'three', 'oz/three']) {
+    assert.equal(count('js/scenes/a.js', `import '${spec}';\n`, DEP), 1, spec);
+  }
+  assert.equal(count('js/rules/a.js', `import 'three';\n`, DEP), 1);
+});
+
+test('標準の決まり: index.html から oz/tools/ の参照は1件', () => {
+  assert.equal(htmlCount('<script type="module" src="./oz/tools/checkGame.mjs"></script>\n'), 1);
 });
