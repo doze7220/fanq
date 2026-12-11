@@ -1,6 +1,6 @@
 /**
- * 責務: 語の検査。決まった場所の外で使ってはいけない語（コードの中だけ）と、名前の値の直書きを見つける。
- * 語の一覧・ファイル名・範囲は持たず、検査の行（式・決まりの名前・説明）と名前の値は呼ぶ側から引数で受け取る。
+ * 責務: 語と文字列の検査。決まった場所の外で使ってはいけない語（コードの中だけ）と文字列（文字列リテラルの中身の全体）、名前の値の直書きを見つける。
+ * 語・文字列の一覧・ファイル名・範囲は持たず、検査の行（式・決まりの名前・説明）と名前の値は呼ぶ側から引数で受け取る。
  */
 import { lineOf } from './checkScan.mjs';
 
@@ -91,6 +91,35 @@ function isPlainString(code, lit) {
   return p < 0 || !/[\w$)\]]/.test(code[p]);
 }
 
+/** import 属性の値（`with { type: '…'` の `'…'`）の手前を表す式（手前のコードの終わりに当てる）。`isImportAttributeValue` だけが使う。 */
+const RE_IMPORT_ATTR_HEAD = /(?<![\w$.])(?:with|assert)\s*\{\s*type\s*:\s*$/;
+
+/** import 属性の値かを調べるとき、リテラルの手前から読むコードの長さ。`isImportAttributeValue` だけが使う。 */
+const ATTR_LOOKBEHIND = 80;
+
+/**
+ * リテラルが import 属性の値（`with { type: 'json' }` の `'json'`）かどうかを、手前のコードから判定する。
+ * @param {string} code コード
+ * @param {import('./checkScan.mjs').LiteralToken} lit 引用符・テンプレートのリテラル
+ * @returns {boolean} import 属性の値なら真
+ */
+function isImportAttributeValue(code, lit) {
+  return RE_IMPORT_ATTR_HEAD.test(code.slice(Math.max(0, lit.start - ATTR_LOOKBEHIND), lit.start));
+}
+
+/**
+ * 値の検査（名前の値の直書き・決まった場所の外で書いてはいけない文字列）で見る文字列リテラルかどうかを返す。
+ * 見るのは、空でない引用符の文字列と、`${` を含まずタグ付きでないテンプレートリテラル。
+ * import・export の指定と import 属性の値は除く。中身のエスケープは解かない。
+ * この判定を使う検査は `checkNameLiterals` と `checkForbiddenLiterals` の2つで、見るリテラルの選び方はここだけで決める。
+ * @param {string} code コード
+ * @param {import('./checkScan.mjs').LiteralToken} lit リテラル
+ * @returns {boolean} 見るなら真
+ */
+function isCheckedString(code, lit) {
+  return isPlainString(code, lit) && !isModuleSpecifier(code, lit) && !isImportAttributeValue(code, lit);
+}
+
 /**
  * 決まった場所の外で使ってはいけない語を、コード（`scan.code`）から探す。
  * `row.patterns` の正規表現をそれぞれ `g` 付きの写しにして `scan.code` に当て（表の正規表現の状態は変えない）、
@@ -174,15 +203,53 @@ export function checkNameLiterals(file, scan, values, rule) {
   if (values.size === 0) return violations;
   const code = scan.code;
   for (const lit of scan.literals) {
-    if (!isPlainString(code, lit) || !values.has(lit.value)) continue;
-    if (isModuleSpecifier(code, lit)) continue;
-    const head = code.slice(Math.max(0, lit.start - 80), lit.start);
-    if (/(?<![\w$.])(?:with|assert)\s*\{\s*type\s*:\s*$/.test(head)) continue;
+    if (!values.has(lit.value) || !isCheckedString(code, lit)) continue;
     violations.push({
       path: file.path,
       line: lineOf(file.text, lit.start),
       rule,
       message: `名前の値 ${shown(JSON.stringify(lit.value))} を直書きしています`,
+    });
+  }
+  return violations;
+}
+
+/**
+ * 表の正規表現から、文字列の中身の全体の一致を見る写しを作る（`^(?:式)$`）。
+ * `g`・`y`・`m` の旗は外す（`test` の結果が `lastIndex` に左右されないように、また `^`・`$` が行の区切りに合って一部の行だけが一致しないように）。
+ * 囲みは捕捉しない括弧なので、式の中の後方参照の番号は変わらない。元の正規表現の状態は変えない。
+ * @param {RegExp} pattern 表の正規表現
+ * @returns {RegExp} 全体の一致を見る正規表現
+ */
+function wholeMatch(pattern) {
+  return new RegExp(`^(?:${pattern.source})$`, pattern.flags.replace(/[gym]/g, ''));
+}
+
+/**
+ * 決まった場所の外で書いてはいけない文字列を、文字列リテラルの中身から探す。
+ * 見る文字列リテラルは `isCheckedString` が選ぶ（名前の値の直書きの検査と同じ）。
+ * そのリテラルの中身の全体が `row.patterns` のどれかに合ったら、その位置の行に、決まりの名前 `row.rule`、
+ * 中身 `row.message`＋当たった文字列の違反を出す。`^`・`$` は式に要らない（全体の一致は `wholeMatch` が見る）。
+ * 1つのリテラルにつき1つの行（決まり）の違反は1件（`patterns` の複数が合っても1件）。
+ * 対象にしないもの: `${` を含むテンプレートリテラル、タグ付きテンプレート、正規表現リテラル、コメントの中、
+ * import・export の指定と import 属性の値、組み立てた文字列（`'a' + 'b'`）、一部だけが合う文字列。
+ * 中身のエスケープは解かず、元の文字のまま当てる。`checkNameLiterals` とは別々に動き、同じリテラルが両方に当たれば違反は2件になる。
+ * 文字列の一覧・ファイル名・範囲（`scope`・`allowedIn`）は持たず、呼ぶ側が絞る。
+ * @param {import('./checkScan.mjs').SourceFile} file 検査するファイル（`path`・`text`）
+ * @param {import('./checkScan.mjs').JsScan} scan `file.text` を切り分けた結果
+ * @param {{ rule: string, patterns: RegExp[], message: string }} row 検査の行（`FORBIDDEN_LITERALS` の1行。`scope`・`allowedIn` は呼ぶ側で見る）
+ * @returns {import('./checkScan.mjs').Violation[]} 違反（出てきた順）
+ */
+export function checkForbiddenLiterals(file, scan, row) {
+  const violations = [];
+  const whole = row.patterns.map(wholeMatch);
+  for (const lit of scan.literals) {
+    if (!isCheckedString(scan.code, lit) || !whole.some((re) => re.test(lit.value))) continue;
+    violations.push({
+      path: file.path,
+      line: lineOf(file.text, lit.start),
+      rule: row.rule,
+      message: `${row.message}: ${shown(JSON.stringify(lit.value))}`,
     });
   }
   return violations;

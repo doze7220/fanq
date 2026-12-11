@@ -121,7 +121,7 @@
 *   **音と保存はエンジンを使う:** `AudioContext`（`webkitAudioContext` を含む）を自分で作らず、エンジンの `Sound` を使う。`localStorage` を使わず、エンジンの `Storage` を使う。
 *   **スプライトJSの手編集禁止:** `assets/sprites/` のスプライトJSのうち、OZ Vector Editor が書き出したものは手で編集してはならない（直すときはエディタで描き直して書き出し、ファイルを差し替える）。エディタで描けない絵が必要な場合に限り、REQ で明示されたときだけ、つなぎのスプライト（既定の export で `draw(ctx)` を持つ形。`oz/ENGINE_API.md` 23章）を手で書いてよい。エディタで描けるようになったら書き出しファイルに差し替える。
 *   **ロジックと描画の分離:** `update` などの更新処理の中で描画してはならない。`draw` の中で状態を変更してはならない。
-*   **時間の受け渡し:** 経過時間は、エンジンが渡す `update(dt)` の `dt` と `draw` の `time` だけを使う。ゲーム側で `performance.now()`・`Date.now()`・`new Date()`（引数なし）・イベントの `timeStamp`・`currentTime` などで時間を取って動きに使ってはならない。
+*   **時間の受け渡し:** 経過時間は、エンジンが渡す `update(dt)` の `dt` と `draw` の `time` だけを使う。ゲーム側で `performance.now()`・`Date.now()`・`new Date()`（引数なし）・イベントの `timeStamp`・`currentTime` などで時間を取って動きに使ってはならない。実の日付（年・月・日。デイリーの種、日替わりの表示など）は、エンジンの `Engine.today()` で取る（`new Date()` などで取らない。`oz/ENGINE_API.md` 11章）。
 *   **Canvas 状態の保護:** `ctx` の状態を変更する描画処理は、`ctx.save()` と `ctx.restore()` を対で使い、変更を外に漏らしてはならない。
 *   **グローバル汚染の禁止:** `window` にプロパティを追加してはならない。すべてのオブジェクトはモジュールの中に閉じ込める。ただし、同梱の Three.js が自ら置く `window.__THREE__` は対象外とする（3D の層を使うゲームで `oz/three` を読み込むと置かれる。ゲーム側からは使わない・書き換えない）。
 *   **決まりの検査:** ゲームの決まりの検査は `node tools/check.mjs`（`oz/tools/` を呼ぶ）で行う。ルートの HTML の入口は `tools/`・`oz/tools/` を参照してはならない。`oz/tools/` の標準の決まり（`oz/README.md` 7-3）は、ゲームの表で外せない。
@@ -199,11 +199,13 @@ runGameCheckIfDirect(import.meta.url, RULES);
 | `SKIP_PATHS` | 任意 | 集めない・検査しないパス（同梱した外部のファイルなど） |
 | `HTML_FILES` | 任意 | 検査するルートの HTML の入口（例 `['index.html']`） |
 | `HTML_FORBIDDEN_REFS` | 任意 | ルートの HTML の入口が参照してはいけない先（glob）。`tools/**`・`oz/tools/**` は標準の決まりで足される |
+| `HTML_ALLOWED_REFS` | 任意 | ルートの HTML の入口が参照してよい先（glob の一覧）。書くと、一覧のどれにも合わない参照先がすべて違反（空の一覧なら、見る参照先はすべて違反）。見る参照先は `HTML_FORBIDDEN_REFS` と同じ（開始タグの `src`・`href` と import map の `imports` の値。`/` で終わる値も見る。HTML コメントの中・空の値は見ない）。外部の URL（スキーム付き・`//` 始まり）は見ない。参照してはいけない先（`HTML_FORBIDDEN_REFS` と標準の決まりの `tools/**`・`oz/tools/**`）に合う参照先は、一覧に合っていてもそちらの違反（1件）。例 `['js/**', 'assets/**', 'oz/index.js', 'oz/three/index.js', 'oz/three/vendor/**']` |
 | `IMPORT_MAP` | 任意 | HTML の import map と同じ置き換え。無いと裸の指定（`oz`・`three` など）は解決できず、違反になる |
 | `DEPENDENCIES` | 任意 | import の向き。`{ from, allow }[]`。上から順に、import する側のパスに最初に合った行を使い、`allow`（許す先の glob）に合わない import は違反。どの行にも合わないファイルは、許す先の制限なし |
 | `DENIED_IMPORTS` | 任意 | import してはいけない先。`{ scope, targets, except, message }[]`。`scope` に合うファイルの import の解決先が `targets` に合い `except` に合わなければ違反。`DEPENDENCIES` の行が無いファイルにも当たる。1つの import に違反は1件だけ（拒否に当たったら `DEPENDENCIES` の照合はしない） |
 | `FORBIDDEN_TOKENS` | 任意 | 決まった場所の外で使ってはいけない語（責務の持ち主を守る）。`{ rule, scope, allowedIn, patterns, message }[]`。`scope` のファイルのうち `allowedIn` に合わないものに、`patterns`（`g` 付きの正規表現）を、コメント・リテラルを空白にしたコードに当てる。代入を見る式は `oz/tools/checkTokens.mjs` の `assignTo(式)` で作る。7-3 の標準の決まりと同じ語の行は書かない（二重に出る） |
-| `NAMES` | 任意 | 名前の値の置き場。`{ file, scope, rule, allowLiterals }`。`file`（例 `js/names.js`）に書いた名前の値を、`scope` のほかのファイルが文字列で直書きしていたら違反（`rule` が違反の決まりの名前）。`allowLiterals` は必須の中身で、`{ value, scope }[]`。`scope` に合うファイルでは、その値を直書きとみなさない。使わないなら空の配列 `[]` を書く |
+| `FORBIDDEN_LITERALS` | 任意 | 決まった場所の外で書いてはいけない文字列（責務の持ち主を守る）。`{ rule, scope, allowedIn, patterns, message }[]`。`scope` のファイルのうち `allowedIn` に合わないもので、文字列リテラルの中身の全体が `patterns` のどれかに合ったら違反（1つのリテラルに1つの行で1件）。`^`・`$` は要らない（全体の一致はエンジンが見る）。`g`・`y`・`m` の旗は外して当てる。例: キーの値（`'ArrowLeft'`・`'KeyA'` など）を `js/keymap.js` の外に書かせない |
+| `NAMES` | 任意 | 名前の値の置き場。`{ file, scope, rule, allowLiterals }`。`file`（例 `js/names.js`）に書いた名前の値を、`scope` のほかのファイルが文字列で直書きしていたら違反（`rule` が違反の決まりの名前）。`allowLiterals` は必須の中身で、`{ value, scope }[]`。`scope` に合うファイルでは、その値を直書きとみなさない。使わないなら空の配列 `[]` を書く（省くと検査が `Error` で止まる） |
 | `HEAD` | 任意 | 責務定義の印と行数の上限。`{ scope, marker, maxLines }`。`scope` に合うソースと HTML だけを見る（ルートの HTML も見るなら `scope` に `*.html` などを入れる） |
 | `DOC_COMMENTS` | 任意 | ドキュメントコメントを求める範囲と、そのうち 0字下げの const・let にも求める範囲。`{ scope, consts }` |
 | `SAMPLE_MARKERS` | 任意 | サンプルコードの目印を検査する範囲と目印の文字。`{ scope, whole, begin, end }` |
@@ -212,6 +214,7 @@ runGameCheckIfDirect(import.meta.url, RULES);
 | `TEST_PLACEMENT` | 任意 | 自動テストの名前と置き場。`{ testGlob, testName, runnerName }`（ゲームに自動テストが無ければ要らない） |
 
 *   範囲の指定（`scope`・`allowedIn`・`from`・`allow`・`targets`・`except` など）は、ルートからのパスの glob（`**` は `/` を含む任意の並び、`*` は `/` を含まない任意の並び）。
+*   `FORBIDDEN_LITERALS` が見る文字列リテラルは `NAMES` の直書きの検査と同じ（引用符の文字列と、`${` を含まずタグ付きでないテンプレートリテラル。どちらも空でないもの。import・export の指定と import 属性の値、`${` を含むテンプレート、タグ付きテンプレート、正規表現リテラル、コメントの中は見ない。中身のエスケープは解かず、元の文字のまま当てる）。`NAMES` の名前の値と同じ値を `FORBIDDEN_LITERALS` でも見張ると、同じ所に違反が2件出るので、同じ値を両方で見張らない。
 *   語の式は、語の前後に区切り `(?<![\w$])` と `(?![\w$])` を付ける（`\b` は `$` を語の文字として扱わない）。
 *   使い方の例は、7-1 の最小の形のほか、OZ Engine の土台の `tools/check.mjs`（層の import の向き・責務の持ち主・名前の値の置き場・書き方の検査の範囲・開発資料の大きさを全部書いた表）にある。
 *   表を変えるときの手順（何を変えたらどの項目を直すか）は、土台の `tools/check.mjs` の先頭のコメント「書き足す手順」にある。検査するフォルダ（`SOURCE_ROOTS`）を足したら、`HEAD`・`DOC_COMMENTS`・`SAMPLE_MARKERS` の範囲にそのフォルダを入れるかを見直す。`.js`・`.mjs` 以外の拡張子のソースを置くことにしたら `SOURCE_EXTENSIONS` を直す。
@@ -222,7 +225,7 @@ runGameCheckIfDirect(import.meta.url, RULES);
 *   **語（`GAME_SCOPE` の中のどこでも使えない）:**
     *   責務の持ち主: `localStorage`（エンジンの `Storage` を使う）、`AudioContext`・`webkitAudioContext`（エンジンの `Sound` を使う）。
     *   利用側の基礎処理: `requestAnimationFrame`・`addEventListener`・`getContext`。
-    *   時間の取得: `performance.now`・`Date.now`・`new Date()`（引数なし）・`.timeStamp`・`.currentTime`。
+    *   時間の取得: `performance.now`・`Date.now`・`new Date()`（引数なし）・`.timeStamp`・`.currentTime`（実の日付はエンジンの `Engine.today()` を使う。`oz/ENGINE_API.md` 11章）。
     *   windowへの追加: `window.名前`・`window[…]` への代入、`Object.defineProperty(window, …)` など。
 *   **import の向き:** `GAME_SCOPE` のファイルは、エンジンの入口（`oz/index.js` と `oz/three/index.js`）以外の `oz/` の中（内部の実装・同梱の Three.js（import map の名前 `three`）・`oz/tools/`）を import できない（`importの向き` の違反）。Three.js を `three` で import しても拒否されるように、表に `IMPORT_MAP` を書くこと。
 *   **HTML の参照先:** ルートの HTML の入口は、`tools/`・`oz/tools/` を参照できない。
@@ -386,7 +389,7 @@ ls oz/ENGINE_API_THREE.md
 3D を使うときの注意（色の情報を埋め込んだ PNG、立て看板のコマ、透視投影の画角と地平線）は、27章の「画像の地面」「立て看板」「カメラ」の「写る範囲と見え方の注意」を読む。
 
 ## 10. 版ごとの置き換えの注意
-すでに作ったゲームで、`oz/` を新しい版に置き換えるときの注意である。置き換えの方法そのものは9-1 から 9-3 のとおり。置き換えの前の版（9-1 の順2でメモした版）が古いときは、その版より後の版の注意を、古い順に（10-1、10-2、10-3 の順に）すべて行う。0.2.0 より前の版からなら 10-1 と 10-2 と 10-3 を、0.2.0 から 0.3.0 より前の版からなら 10-2 と 10-3 を、0.3.0 からなら 10-3 だけを行う。置き換え（9-1 の順1〜5）と 9-4 は、どの注意から行っても1回でよい。
+すでに作ったゲームで、`oz/` を新しい版に置き換えるときの注意である。置き換えの方法そのものは9-1 から 9-3 のとおり。置き換えの前の版（9-1 の順2でメモした版）が古いときは、その版より後の版の注意を、古い順に（10-1、10-2、10-3、10-4、10-5 の順に）すべて行う。0.2.0 より前の版からなら 10-1 から 10-5 までを、0.2.0 から 0.3.0 より前の版からなら 10-2 から 10-5 までを、0.3.0 からなら 10-3 と 10-4 と 10-5 を、0.3.1 からなら 10-4 と 10-5 を、0.3.2 からなら 10-5 だけを行う。置き換え（9-1 の順1〜5）と 9-4 は、どの注意から行っても1回でよい。
 
 ### 10-1. 0.2.0 に置き換えるとき
 0.2.0 より前の `oz/` を使っているゲームで、`oz/` を 0.2.0 に置き換えるときの注意である。
@@ -449,6 +452,41 @@ diff <(tr -d '\r' < js/scenes/WindowScene.js) <(tr -d '\r' < /d/ozlab/ozengine-w
 | 4 | Claude Code | ゲームの検査を、`oz/tools/` を呼ぶ小さい `tools/check.mjs`（表だけ。7章）にする。土台の `js/` を元にして作り、検査のスクリプトを持たないゲームは、土台の最新の `tools/check.mjs`（`D:\ozlab\ozengine-web\tools\check.mjs`）を写し（読む許可を求められたら、許可してよい）、表（`FORBIDDEN_TOKENS` の `allowedIn`・`NAMES`・`DOC_FILES`（ゲームの開発資料の大きさ）など）をゲームの `js/` と開発資料に合わせる。土台をもとにしないゲームは、7-1 の最小の形で作る。自前の検査のスクリプトを持つゲームは、7章の形に置き換える REQ を、ゲームの流れで作る | `node tools/check.mjs` が合格する（7-4）。違反が出たら、直す REQ をゲームの流れで作る（0.3.0 までの土台は検査のスクリプトを持たないので、写して初めて動かすと、既存の `js/` で標準の決まりの違反が出ることがある。標準の決まりは表で外せない）。自前の検査のスクリプトを持つゲームは、置き換える REQ ができる |
 | 5 | 発注者 | 4章の「設定が効いていることの確かめ方」の表を行う（順4が `oz/README.md` を含む） | 表のとおりになる |
 | 6 | 発注者と Claude Code | 9-4（9-1 の順6）を行う | `js/` を直す REQ ができる（直すものが無ければ不要） |
+
+### 10-4. 0.3.2 に置き換えるとき
+0.3.2 より前の `oz/` を使っているゲームで、`oz/` を 0.3.2 に置き換えるときの注意である。0.3.1 より前の `oz/` から置き換えるときは、10-3 も先に行う（0.3.0 より前からなら 10-2 も、0.2.0 より前からなら 10-1 も）。
+
+*   `Engine.today()`（今日の日付の読み取り）が足された（`oz/ENGINE_API.md` 11章）。使わないゲームは、`js/` に何もしなくてよい。
+*   5-2 の貼る文面の「時間の受け渡し」が変わった（実の日付は `Engine.today()` で取る）。ゲームの憲法に貼った部分を差し替える（5-1）。7-3 の標準の決まりの「時間の取得」の違反の文に、実の日付は `Engine.today()` で取ることが出るようになった（検査する語は変わらない）。
+*   `js/` で `new Date()`（引数なし）など、実の日付を取るために時間の取得を使っているゲームは、`Engine.today()` に置き換える REQ をゲームの流れで作る。置き換えた後、`node tools/check.mjs` が合格する（7-4）。
+*   `.claude/settings.json` に足す規則は無い（4つの規則のまま）。
+
+**置き換えの手順と、その後に行うこと**
+
+| 順 | 誰が | 何をする | 期待する結果 |
+| --- | --- | --- | --- |
+| 1 | 発注者 | 9-1 の順1〜5で `oz/` を置き換える（9-1 の順7のコミットは、この表の最後の順まで終えてから行う） | 8章の照合で `OK` と出る |
+| 2 | Claude Code | ゲームの憲法に貼った文面を、新しい文面（5-2）に差し替える（5-1） | 貼った部分が、5-2 の囲みの中と同じになる |
+| 3 | Claude Code | `node tools/check.mjs` を実行する。`js/` で実の日付を取るために `new Date()`（引数なし）などを使っていれば、`Engine.today()` に置き換える REQ をゲームの流れで作る | 置き換えるものが無ければ合格する。あれば REQ ができ、置き換えた後に `node tools/check.mjs` が合格する |
+| 4 | 発注者と Claude Code | 9-4（9-1 の順6）を行う | `js/` を直す REQ ができる（直すものが無ければ不要） |
+
+### 10-5. 0.3.3 に置き換えるとき
+0.3.3 より前の `oz/` を使っているゲームで、`oz/` を 0.3.3 に置き換えるときの注意である。0.3.2 より前の `oz/` から置き換えるときは、10-4 も先に行う（0.3.1 より前からなら 10-3 も、0.3.0 より前からなら 10-2 も、0.2.0 より前からなら 10-1 も）。
+
+*   公開 API は変わらない（`oz/ENGINE_API.md` と分冊の使い方は変わらない）。5-2 の貼る文面も変わらない（差し替えは要らない）。
+*   決まりの表に任意の項目 `FORBIDDEN_LITERALS`（文字列の値の持ち主。キーの値など）と `HTML_ALLOWED_REFS`（ルートの HTML の入口が参照してよい先）が足された（7-2）。使うゲームだけが表に書けばよい。使わないゲームは何もしなくてよい。
+*   表で `NAMES` の `allowLiterals` を省いていると、検査が `Error` で止まる（今までは名前の値の置き場があると TypeError で止まっていた）。7-2 のとおり `allowLiterals`（使わないなら `[]`）を書く。
+*   `.claude/settings.json` に足す規則は無い（4つの規則のまま）。
+*   置き換えた後、`node tools/check.mjs` が合格する（7-4）。
+
+**置き換えの手順と、その後に行うこと**
+
+| 順 | 誰が | 何をする | 期待する結果 |
+| --- | --- | --- | --- |
+| 1 | 発注者 | 9-1 の順1〜5で `oz/` を置き換える（9-1 の順7のコミットは、この表の最後の順まで終えてから行う） | 8章の照合で `OK` と出る |
+| 2 | Claude Code | `node tools/check.mjs` を実行する。`NAMES` の `allowLiterals` が無いという `Error` で止まったら、表の `NAMES` に `allowLiterals: []` を足す | 合格する（7-4） |
+| 3 | Claude Code | 文字列の値の持ち主（キーの値など）や、ルートの HTML の入口が参照してよい先を検査したいゲームは、表に `FORBIDDEN_LITERALS`・`HTML_ALLOWED_REFS` を書く REQ をゲームの流れで作る（使わないなら不要） | REQ ができる（不要なら何もしない） |
+| 4 | 発注者と Claude Code | 9-4（9-1 の順6）を行う | `js/` を直す REQ ができる（直すものが無ければ不要） |
 
 ## 11. エンジンの不足を伝える（連絡票）
 エンジンの不足への対応は、5-2 の文面の「エンジンの不足への対応」のとおり。ここでは、その連絡票の伝え方を書く。

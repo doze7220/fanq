@@ -1,7 +1,7 @@
 /**
  * @fileoverview 責務: 起動設定の受け取りと各モジュールの初期化、開発モード（起動設定 debug の真偽）の保持と読み取り、公開操作（シーン操作、timeScale、
- * ボタン・キー・バーチャルパッド、FPS の表示の有無・位置の読み書きと値の読み取り）の各モジュールへの委譲、キャンバスキャッシュへの画素の倍率の求め方と UI 部品への論理解像度の受け渡し、3D の層の確かめと開始の呼び出し。
- * ゲームループの中身、描画処理、焼き付け、FPS の計算、UI 部品の処理は持たず、Assets・Sound・Storage・Three.js・oz/three/ を import しない。
+ * ボタン・キー・バーチャルパッド、FPS の表示の有無・位置の読み書きと値の読み取り、今日の日付の読み取り）の各モジュールへの委譲、キャンバスキャッシュへの画素の倍率の求め方と UI 部品への論理解像度の受け渡し、3D の層の確かめと開始の呼び出し。
+ * ゲームループの中身、描画処理、焼き付け、FPS の計算、UI 部品の処理、日付の読み取りの中身は持たず、Assets・Sound・Storage・Three.js・oz/three/ を import しない。
  */
 import { Scene } from './Scene.js';
 import { GameLoop } from './GameLoop.js';
@@ -18,6 +18,7 @@ import { VirtualPads } from './VirtualPads.js';
 import { setPixelRatioSource } from './CanvasCache.js';
 import { setUiScreenSize } from './Ui.js';
 import { lockLayer3D } from './Layer3DSlot.js';
+import { readToday } from './Today.js';
 
 /** tickRate を省略したときの既定値。 */
 const DEFAULT_TICK_RATE = 60;
@@ -435,5 +436,15 @@ export const Engine = {
     requireStarted('Engine.virtualPadState');
     validateScene('Engine.virtualPadState', scene);
     return pads === null ? null : pads.state(scene);
+  },
+
+  /**
+   * 端末の地域の時刻（地方時）での今日の日付を返す（呼んだ時点の日付。ためておかない）。日付の読み取りは Today.js に任せる。
+   * Engine.start の前でも後でも、update・draw・init などの中でも呼べ、エラーを投げない。
+   * 実の日付を知るための口で、動き・待ち時間・経過時間の計算には使わない（経過時間は update の dt と draw の time）。timeScale・gameTime とは関係しない。
+   * @returns {import('./Today.js').LocalDate} 毎回新しい凍結したオブジェクト（month は 1〜12）
+   */
+  today() {
+    return readToday();
   },
 };

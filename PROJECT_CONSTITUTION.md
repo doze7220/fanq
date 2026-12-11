@@ -36,7 +36,7 @@
 *   **音と保存はエンジンを使う:** `AudioContext`（`webkitAudioContext` を含む）を自分で作らず、エンジンの `Sound` を使う。`localStorage` を使わず、エンジンの `Storage` を使う。
 *   **スプライトJSの手編集禁止:** `assets/sprites/` のスプライトJSのうち、OZ Vector Editor が書き出したものは手で編集してはならない（直すときはエディタで描き直して書き出し、ファイルを差し替える）。エディタで描けない絵が必要な場合に限り、REQ で明示されたときだけ、つなぎのスプライト（既定の export で `draw(ctx)` を持つ形。`oz/ENGINE_API.md` 23章）を手で書いてよい。エディタで描けるようになったら書き出しファイルに差し替える。
 *   **ロジックと描画の分離:** `update` などの更新処理の中で描画してはならない。`draw` の中で状態を変更してはならない。
-*   **時間の受け渡し:** 経過時間は、エンジンが渡す `update(dt)` の `dt` と `draw` の `time` だけを使う。ゲーム側で `performance.now()`・`Date.now()`・`new Date()`（引数なし）・イベントの `timeStamp`・`currentTime` などで時間を取って動きに使ってはならない。
+*   **時間の受け渡し:** 経過時間は、エンジンが渡す `update(dt)` の `dt` と `draw` の `time` だけを使う。ゲーム側で `performance.now()`・`Date.now()`・`new Date()`（引数なし）・イベントの `timeStamp`・`currentTime` などで時間を取って動きに使ってはならない。実の日付（年・月・日。デイリーの種、日替わりの表示など）は、エンジンの `Engine.today()` で取る（`new Date()` などで取らない。`oz/ENGINE_API.md` 11章）。
 *   **Canvas 状態の保護:** `ctx` の状態を変更する描画処理は、`ctx.save()` と `ctx.restore()` を対で使い、変更を外に漏らしてはならない。
 *   **グローバル汚染の禁止:** `window` にプロパティを追加してはならない。すべてのオブジェクトはモジュールの中に閉じ込める。ただし、同梱の Three.js が自ら置く `window.__THREE__` は対象外とする（3D の層を使うゲームで `oz/three` を読み込むと置かれる。ゲーム側からは使わない・書き換えない）。
 *   **決まりの検査:** ゲームの決まりの検査は `node tools/check.mjs`（`oz/tools/` を呼ぶ）で行う。ルートの HTML の入口は `tools/`・`oz/tools/` を参照してはならない。`oz/tools/` の標準の決まり（`oz/README.md` 7-3）は、ゲームの表で外せない。
