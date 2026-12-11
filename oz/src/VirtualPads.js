@@ -15,7 +15,7 @@
 
 /**
  * @typedef {Object} PadEvent 振り分けで扱う入力イベント（Input が溜めるものと同じ形）。
- * @property {'pointer'|'keydown'|'keyup'|'blur'} kind イベントの種類。
+ * @property {'pointer'|'keydown'|'keyup'|'blur'|'wheel'} kind イベントの種類。
  * @property {'down'|'move'|'up'} [type] kind が 'pointer' のときの種類。
  * @property {number} [x] kind が 'pointer' のときの論理座標 x。
  * @property {number} [y] kind が 'pointer' のときの論理座標 y。

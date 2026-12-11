@@ -1,6 +1,6 @@
 /**
  * 責務: 窓と部品の設定の検証の共通処理（項目名を含むエラー、知らない項目の検出）、
- * 固定の値または描くたびに呼ぶ関数で渡された文字の読み出し、描く関数の種類の名前の一覧（LOOK_KINDS）。
+ * 固定の値または描くたびに呼ぶ関数で渡された文字の読み出し、出すかを返す関数（visible）の読み出し、描く関数の種類の名前の一覧（LOOK_KINDS）。
  * 部品ごとの処理と Canvas の操作は行わず、何も import しない。
  */
 
@@ -140,4 +140,13 @@ export function checkBoolean(v, name, prefix) {
  */
 export function readText(text) {
   return typeof text === 'function' ? String(text()) : text;
+}
+
+/**
+ * 出すかを返す関数（部品・領域の visible）を読み出す。窓とスクロールする領域だけがこれで読む（Boolean の変換をほかで書かない）。
+ * @param {(() => *) | null} visible 出すかを返す関数、または null（常に出る）
+ * @returns {boolean} 出すなら true（null なら関数を呼ばずに true）
+ */
+export function readVisible(visible) {
+  return visible === null || Boolean(visible());
 }

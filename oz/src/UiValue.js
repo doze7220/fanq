@@ -25,6 +25,7 @@ import { containsPoint } from './UiRect.js';
  * @property {string | (() => *)} label 項目名、または描くたびに呼ぶ関数
  * @property {() => *} read 値を読む関数
  * @property {((value: *) => *) | null} format 読んだ値を文字にする関数。無ければ null
+ * @property {(() => *) | null} visible 出すかを返す関数。無ければ null（常に出る）
  */
 
 /**
@@ -41,7 +42,7 @@ import { containsPoint } from './UiRect.js';
  */
 
 /** 数値・文字の表示の設定で使ってよい項目名の一覧。これ以外の項目名はエラーにする。 */
-const ALLOWED = ['x', 'y', 'width', 'height', 'label', 'read', 'format'];
+const ALLOWED = ['x', 'y', 'width', 'height', 'label', 'read', 'format', 'visible'];
 
 /**
  * 窓の addValue に渡された設定を検証し、既定を補って返す。
@@ -62,6 +63,7 @@ export function validateValueSpec(spec, prefix) {
   checkText(spec.label, 'label', prefix);
   checkFunction(spec.read, 'read', prefix);
   if (spec.format !== undefined) checkFunction(spec.format, 'format', prefix);
+  if (spec.visible !== undefined) checkFunction(spec.visible, 'visible', prefix);
   return {
     x: spec.x,
     y: spec.y,
@@ -70,6 +72,7 @@ export function validateValueSpec(spec, prefix) {
     label: spec.label,
     read: spec.read,
     format: spec.format === undefined ? null : spec.format,
+    visible: spec.visible === undefined ? null : spec.visible,
   };
 }
 

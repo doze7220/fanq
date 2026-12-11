@@ -66,8 +66,8 @@ export const DEFAULT_TAB_HEIGHT = 88;
 export const SCROLL_DRAG_DISTANCE = 20;
 
 /**
- * スクロールする領域の位置の表示（縦の細い帯）の太さ。押さない目印なので 44 CSS 画素は要らず、
- * スライダーの溝と同じ太さ（約 6〜7 CSS 画素）で見える。
+ * スクロールする領域の位置の表示（縦の細い帯）の太さ。押してつまみを動かせるが（主に PC のマウス向け。
+ * 指で触れても同じに動く）、指で押しやすい太さにはせず、スライダーの溝と同じ太さ（約 6〜7 CSS 画素）で見える。
  * @type {number}
  */
 export const SCROLL_BAR_WIDTH = 12;

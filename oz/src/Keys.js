@@ -5,7 +5,7 @@
 
 /**
  * @typedef {Object} KeyEvent
- * @property {'pointer'|'keydown'|'keyup'|'blur'} kind イベントの種類。
+ * @property {'pointer'|'keydown'|'keyup'|'blur'|'wheel'} kind イベントの種類。
  * @property {string} [code] kind が 'keydown' / 'keyup' のときの KeyboardEvent.code。
  * @property {'keyboard'|'pad'} [source] kind が 'keydown' / 'keyup' のときの入力元。
  */
@@ -25,7 +25,7 @@ export class Keys {
    * そのフレームの全イベントについて押下状態を一度に確定し、配る列を返す。
    * 他の入力元がすでに押しているキーの keydown は、返す列から除く。
    * @param {KeyEvent[]} events 取り出したイベント（届いた順）。
-   * @returns {KeyEvent[]} 配るイベント（ポインタのイベントと、onKeyDown を呼ぶ keydown）。
+   * @returns {KeyEvent[]} 配るイベント（ポインタ・ホイールのイベントと、onKeyDown を呼ぶ keydown）。
    */
   confirm(events) {
     for (const code of this.#releaseNext) this.#down.delete(code);
@@ -65,7 +65,7 @@ export class Keys {
       } else if (event.kind === 'blur') {
         for (const code of this.#sources.keys()) release(code);
         this.#sources.clear();
-      } else if (event.kind === 'pointer') {
+      } else if (event.kind === 'pointer' || event.kind === 'wheel') {
         out.push(event);
       }
     }

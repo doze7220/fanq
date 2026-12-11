@@ -1,5 +1,5 @@
 /**
- * @fileoverview 責務: シーンの基底クラス（init / update / draw / destroy / onPointer / onKeyDown のインターフェース）。
+ * @fileoverview 責務: シーンの基底クラス（init / update / draw / destroy / onPointer / onWheel / onKeyDown のインターフェース）。
  * 共通のゲーム処理は持たず、他のエンジンモジュールを import しない。
  */
 
@@ -36,6 +36,13 @@ export class Scene {
    * @returns {void}
    */
   onPointer(pointer) {}
+
+  /**
+   * canvas の上でホイールを回したとき、最前面のシーンだけに呼ばれる。戻り値は使われない。
+   * @param {{x: number, y: number, deltaY: number}} wheel カーソルの論理座標と、回した量（論理座標の長さ。正で下）
+   * @returns {void}
+   */
+  onWheel(wheel) {}
 
   /**
    * キーを押した瞬間に、最前面のシーンだけに呼ばれる。キーリピートでは呼ばれない。

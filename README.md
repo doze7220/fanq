@@ -8,6 +8,8 @@
 
 ブラウザで動く（Vanilla JS・Canvas 2D・OZ Engine、ビルドなし）。手元で遊ぶときは、リポジトリのルートで静的サーバを立てて `index.html` を開く（`file://` では動かない）。
 
+`oz/` は OZ Engine（外から届いたエンジン本体）で、編集しない。エンジンの資料の入口は `oz/README.md`。エンジンの使い方を知るには、`oz/README.md` から読み始め、`oz/ENGINE_API.md` と分冊（`oz/ENGINE_API_UI.md`・`oz/ENGINE_API_THREE.md`）だけを見る。
+
 ---
 
 ## 開発の進め方

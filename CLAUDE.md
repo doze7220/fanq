@@ -2,6 +2,8 @@
 
 見下ろしの街を歩き、コインを見せ合って1対1のファイトを挑み、ランキングを上げていく2Dの格闘ゲーム。ブラウザで動く Vanilla JS（ES Modules）・Canvas 2D のゲームで、OZ Engine（`oz/`）の上に作る（ビルドなし、GitHub Pages で公開）。コードを変更する者は必ず `./PROJECT_CONSTITUTION.md` に従うこと。
 
+`oz/` は OZ Engine（外から届いたエンジン本体）で、編集しない。エンジンの資料の入口は `oz/README.md`。エンジンの使い方を知るには、`oz/README.md` から読み始め、`oz/ENGINE_API.md` と分冊（`oz/ENGINE_API_UI.md`・`oz/ENGINE_API_THREE.md`）だけを見る。
+
 開発は DIR/REQ/RES 駆動で行う（DIR: `_log/dir/`、REQ: `_log/req/`、RES: `_log/res/`）。
 
 * **プロジェクト立ち上げ前**（`PROJECT_ARCHITECTURE.md` がまだ雛形のまま）なら、`_doc/INITIAL_PROJECT_STARTUP.md` の手順に従う。

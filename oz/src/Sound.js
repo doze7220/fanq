@@ -53,7 +53,7 @@ function onGesture(e) {
 
 /**
  * AudioContext の resume を呼び、完了後に解除の条件を確認する。
- * AudioContext の resume() を呼ぶのはこの関数だけで、呼ぶのは、入力のイベントの中（onGesture）と、
+ * このファイルの外で `resume()` を呼ばない。このファイルでも、AudioContext の resume() を呼ぶのはこの関数だけで、呼ぶのは、入力のイベントの中（onGesture）と、
  * 最初の入力の後に AudioContext を作ったとき（createContext。Assets が音を読み込むときの decodeSound から呼ばれる）の2か所。
  * @returns {void}
  */
@@ -112,6 +112,7 @@ addGestureListeners();
 
 /**
  * AudioContext と音量用の GainNode を作る。作れなければ例外を投げる。
+ * このファイルの外で `AudioContext` を作らない（作るのはこの関数だけ）。
  * @returns {void}
  */
 function createContext() {

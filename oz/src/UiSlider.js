@@ -35,6 +35,7 @@ import { containsPoint } from './UiRect.js';
  * @property {() => *} read 値を読む関数（引数なし）
  * @property {(value: number) => void} write 値を書く関数（引数は刻みの値）
  * @property {((value: *) => *) | null} format 読んだ値を値の文字にする関数、または null
+ * @property {(() => *) | null} visible 出すかを返す関数。無ければ null（常に出る）
  */
 
 /**
@@ -58,7 +59,7 @@ import { containsPoint } from './UiRect.js';
  */
 
 /** スライダーの設定で使ってよい項目名の一覧。これ以外の項目名はエラーにする。 */
-const ALLOWED = ['x', 'y', 'width', 'height', 'label', 'min', 'max', 'step', 'read', 'write', 'format'];
+const ALLOWED = ['x', 'y', 'width', 'height', 'label', 'min', 'max', 'step', 'read', 'write', 'format', 'visible'];
 
 /**
  * max - min が step の整数倍かを判定するときに許す相対の誤差（刻みの数 k に掛けて使う）。
@@ -126,6 +127,7 @@ export function validateSliderSpec(spec, prefix) {
   checkFunction(spec.read, 'read', prefix);
   checkFunction(spec.write, 'write', prefix);
   if (spec.format !== undefined) checkFunction(spec.format, 'format', prefix);
+  if (spec.visible !== undefined) checkFunction(spec.visible, 'visible', prefix);
   return {
     x: spec.x,
     y: spec.y,
@@ -138,6 +140,7 @@ export function validateSliderSpec(spec, prefix) {
     read: spec.read,
     write: spec.write,
     format: spec.format === undefined ? null : spec.format,
+    visible: spec.visible === undefined ? null : spec.visible,
   };
 }
 
@@ -301,6 +304,15 @@ export class UiSlider {
     if (next === this.#dragIndex) return;
     this.#dragIndex = next;
     this.#writeIndex(next);
+  }
+
+  /**
+   * 押下を取り消す（窓が、押している最中に部品が隠れたときに呼ぶ）。何も呼ばず、押されている状態を残さない。
+   * @returns {void}
+   */
+  pointerCancel() {
+    this.#pressed = false;
+    this.#dragIndex = null;
   }
 
   /**

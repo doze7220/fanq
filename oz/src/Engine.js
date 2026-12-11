@@ -1,7 +1,7 @@
 /**
  * @fileoverview 責務: 起動設定の受け取りと各モジュールの初期化、開発モード（起動設定 debug の真偽）の保持と読み取り、公開操作（シーン操作、timeScale、
- * ボタン・キー・バーチャルパッド、FPS の表示の有無・位置の読み書きと値の読み取り）の各モジュールへの委譲、キャンバスキャッシュへの画素の倍率の求め方と UI 部品への論理解像度の受け渡し。
- * ゲームループの中身、描画処理、焼き付け、FPS の計算、UI 部品の処理は持たず、Assets・Sound・Storage を import しない。
+ * ボタン・キー・バーチャルパッド、FPS の表示の有無・位置の読み書きと値の読み取り）の各モジュールへの委譲、キャンバスキャッシュへの画素の倍率の求め方と UI 部品への論理解像度の受け渡し、3D の層の確かめと開始の呼び出し。
+ * ゲームループの中身、描画処理、焼き付け、FPS の計算、UI 部品の処理は持たず、Assets・Sound・Storage・Three.js・oz/three/ を import しない。
  */
 import { Scene } from './Scene.js';
 import { GameLoop } from './GameLoop.js';
@@ -17,6 +17,7 @@ import { VirtualPad, validatePadLayout } from './VirtualPad.js';
 import { VirtualPads } from './VirtualPads.js';
 import { setPixelRatioSource } from './CanvasCache.js';
 import { setUiScreenSize } from './Ui.js';
+import { lockLayer3D } from './Layer3DSlot.js';
 
 /** tickRate を省略したときの既定値。 */
 const DEFAULT_TICK_RATE = 60;
@@ -70,6 +71,35 @@ function validateConfig(config) {
   if (config.tickRate !== undefined && !isPositiveFinite(config.tickRate)) {
     throw new Error('[oz] Engine.start: tickRate は正の有限数で指定してください');
   }
+  if (config.integerScale !== undefined && typeof config.integerScale !== 'boolean') {
+    throw new Error('[oz] Engine.start: integerScale は true か false で指定してください');
+  }
+}
+
+/**
+ * 3D の層の登録を締め切って受け取り、登録されていれば canvas を確かめて開始する（Screen を作る前に呼ぶ）。
+ * 登録が無ければ何もせず null を返す。
+ * @param {object} config 検証済みの起動設定（canvas を読む）
+ * @param {HTMLCanvasElement} config.canvas 2D の canvas（3D の canvas と同じ要素でないことを確かめる）
+ * @param {number} config.width 論理解像度の幅
+ * @param {number} config.height 論理解像度の高さ
+ * @returns {{hook: import('./Layer3DSlot.js').Layer3DHook, canvas: HTMLCanvasElement}|null} 登録された口と 3D の canvas。登録が無ければ null
+ * @throws {Error} 3D の canvas が渡されていない、2D の canvas と同じ要素、または WebGL が使えない場合
+ */
+function startLayer3D(config) {
+  const hook = lockLayer3D();
+  if (hook === null) return null;
+  const canvas3d = hook.getCanvas();
+  if (canvas3d === null) {
+    throw new Error(
+      '[oz] Engine.start: 3D の層の canvas が渡されていません（oz/three を import したときは、Engine.start の前に Layer3D.attach(canvas) を呼んでください）',
+    );
+  }
+  if (canvas3d === config.canvas) {
+    throw new Error('[oz] Engine.start: 3D の層の canvas に 2D の canvas（canvas）と同じ要素は使えません');
+  }
+  hook.start(config.width, config.height);
+  return { hook, canvas: canvas3d };
 }
 
 /**
@@ -140,8 +170,10 @@ export const Engine = {
    * @param {number} [config.tickRate=60] 1秒あたりのティック数（正の有限数）
    * @param {boolean} [config.debug=false] true なら開発モードで起動する（Engine.debug が true になり、FPS を表示した状態で始まる）
    * @param {boolean} [config.virtualPad=false] true ならバーチャルパッドの仕組みを有効にする
+   * @param {boolean} [config.integerScale=false] true なら表示を整数倍にする（2D・3D の両方に効く。1倍も収まらないときは既定の収め方）
    * @returns {void}
-   * @throws {Error} 設定が正しくない場合、または2回目の呼び出しの場合
+   * @throws {Error} 設定が正しくない場合、または2回目の呼び出しの場合。
+   *   3D の層が登録されている（oz/three を import した）ときは、3D の canvas が渡されていない場合、3D の canvas が config.canvas と同じ要素の場合、WebGL が使えない場合
    */
   start(config) {
     if (scenes !== null) {
@@ -149,7 +181,12 @@ export const Engine = {
     }
     validateConfig(config);
 
-    const screen = new Screen(config.canvas, config.width, config.height);
+    // 3D の層は Screen を作る前に開始する（WebGL が使えずに投げても、Screen の resize の登録などの副作用を残さない）。
+    const layer3d = startLayer3D(config);
+    const screen = new Screen(config.canvas, config.width, config.height, {
+      integerScale: config.integerScale === true,
+      backCanvas: layer3d === null ? null : layer3d.canvas,
+    });
     // キャンバスキャッシュへ、画素の倍率（Canvas の画素数 ÷ 論理解像度）の求め方を渡す。Layers の拡大の変換と同じ式。
     setPixelRatioSource(() => config.canvas.width / config.width, () => config.canvas.height / config.height);
     // UI 部品へ論理解像度を渡す（最初のシーンの init でも窓を作れるように、最初のシーンを積む前に渡す）。
@@ -165,7 +202,7 @@ export const Engine = {
     const newOverlay = new DebugOverlay(config.width, config.height);
     const newDebugMode = Boolean(config.debug);
     newOverlay.visible = newDebugMode;
-    const loop = new GameLoop({ ctx, time: newTime, scenes: newScenes, layers, input: newInput, overlay: newOverlay });
+    const loop = new GameLoop({ ctx, time: newTime, scenes: newScenes, layers, input: newInput, overlay: newOverlay, layer3d: layer3d === null ? null : layer3d.hook });
 
     overlay = newOverlay;
     debugMode = newDebugMode;

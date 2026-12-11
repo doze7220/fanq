@@ -33,6 +33,7 @@ import { containsPoint } from './UiRect.js';
  * @property {ChoiceSpec[]} choices 選択肢の一覧（写した新しい配列）
  * @property {() => *} read 値を読む関数（引数なし）
  * @property {(value: *) => void} write 値を書く関数（引数は選ばれた選択肢の値）
+ * @property {(() => *) | null} visible 出すかを返す関数。無ければ null（常に出る）
  */
 
 /**
@@ -61,7 +62,7 @@ import { containsPoint } from './UiRect.js';
  */
 
 /** 選択肢の列の設定で使ってよい項目名の一覧。これ以外の項目名はエラーにする。 */
-const ALLOWED = ['x', 'y', 'width', 'height', 'choices', 'direction', 'read', 'write'];
+const ALLOWED = ['x', 'y', 'width', 'height', 'choices', 'direction', 'read', 'write', 'visible'];
 
 /** 選択肢1つで使ってよい項目名の一覧。 */
 const CHOICE_ALLOWED = ['label', 'value'];
@@ -112,6 +113,7 @@ export function validateChoicesSpec(spec, prefix) {
   }
   checkFunction(spec.read, 'read', prefix);
   checkFunction(spec.write, 'write', prefix);
+  if (spec.visible !== undefined) checkFunction(spec.visible, 'visible', prefix);
   const direction = spec.direction === undefined ? 'horizontal' : spec.direction;
   let height = spec.height;
   if (height === undefined) {
@@ -126,6 +128,7 @@ export function validateChoicesSpec(spec, prefix) {
     choices,
     read: spec.read,
     write: spec.write,
+    visible: spec.visible === undefined ? null : spec.visible,
   };
 }
 
@@ -238,6 +241,15 @@ export class UiChoices {
    */
   pointerMove(x, y) {
     this.#pressed = this.hitTest(x, y) && this.#indexAt(x, y) === this.#pressedIndex;
+  }
+
+  /**
+   * 押下を取り消す（窓が、押している最中に部品が隠れたときに呼ぶ）。何も呼ばず、押されている状態を残さない。
+   * @returns {void}
+   */
+  pointerCancel() {
+    this.#pressed = false;
+    this.#pressedIndex = null;
   }
 
   /**

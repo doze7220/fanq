@@ -27,7 +27,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 │   ├── rules/      ゲームのルール（状態と計算）。oz・DOM・Canvas に依存せず、Node だけで動く
 │   ├── scenes/     シーン（Scene の継承）。rules の状態を描き、入力を rules への操作に置き換える
 │   └── view/       描画の部品（ドット絵のデータと焼き付け・カメラ・奥行きの順の描画・街と人の描き方など、シーンが描くときに使うもの。1つのシーンだけが使うものも置く）
-├── oz/             OZ Engine（配布物。変更しない）
+├── oz/             OZ Engine（配布物。変更しない。資料の入口は oz/README.md）
 ├── assets/         画像・音・スプライトJS（スクリプトの生成物を含む）
 ├── test/           自動テスト（node:test。test/<名前>.test.js）
 ├── tools/          開発用のスクリプト（決まりの検査など）。ゲームからは使わない
@@ -76,5 +76,5 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 ### 3. ソースの引き方
 * **ファイルの一覧と責務**：各ソースファイルの先頭の責務定義（3行以内）を並べて読む。Bash で `for f in $(git ls-files -co --exclude-standard 'js/*.js' 'test/*.js' 'tools/*.mjs'); do echo "== $f"; head -3 "$f"; done`
 * **複数のファイルに書き足す手順**：その種類の一覧・表を持つファイルの先頭のコメントにある。`tools/check.mjs`
-* **エンジンの使い方**：`oz/ENGINE_API.md` を読む（目次の見出しから、必要な章だけを読む）。
+* **エンジンの使い方**：`oz/README.md`（エンジンの資料の入口）から読み、`oz/ENGINE_API.md` と分冊（`oz/ENGINE_API_UI.md`・`oz/ENGINE_API_THREE.md`）の必要な章だけを読む。
 * **動かし方**：リポジトリのルートで静的サーバを立て、`index.html` を開く（`file://` では ES Modules が動かない）。
