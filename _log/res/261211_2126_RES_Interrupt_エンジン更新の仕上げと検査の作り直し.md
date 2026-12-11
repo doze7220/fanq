@@ -161,7 +161,7 @@
         *   `tools/check.mjs` を、先頭の責務定義・先頭のコメント（使い方・書き足す手順・検査しないもの）・`RULES`（JSDoc と項目ごとのコメントつき）・`checkFiles`（JSDoc つき）・`runGameCheckIfDirect` の呼び出しだけの形に書き直す（2章 要件1・4章 タスク1）。
         *   `test/check.test.js` を、FANQ 固有の表の行と標準の決まりが足されていることを確かめる形に直し、キーコードのテストを消す（2章 要件3・4章 タスク1）。足す・直すテストと補助の関数には JSDoc を書く。
         *   `node --check tools/check.mjs`・`node --check test/check.test.js`・`node --test`・`node tools/check.mjs` を通す。`node tools/check.mjs` で標準の決まりの違反が出たら、表をいじらずに違反を 4章に書き、タスク3で扱う（このタスクの完了の目安から `node tools/check.mjs` の合格を外し、その旨を 4章に書く）。
-*   [ ] タスク2: 古い検査の共通の処理の5ファイルを消す
+*   [x] タスク2: 古い検査の共通の処理の5ファイルを消す
     *   **監査** : なし（ファイルの削除だけ。タスク1の後は5ファイルを import する所が無い）
     *   **対象ファイル** :
         *   `./tools/checkDeps.mjs` :（削除）
@@ -297,6 +297,11 @@
     *   `ls tools` が `check.mjs` だけを出すことを確かめる。
     *   `git grep -n -E "checkDeps|checkDocs|checkScan|checkSource|checkTokens" -- . ':(exclude)oz' ':(exclude)_log' ':(exclude)_doc'` で、残る参照が `tools/check.mjs` の `../oz/tools/…` の import・JSDoc の型（`oz/tools/` の方を指すもの）と `PROJECT_ARCHITECTURE.md` 3章のコマンド（`'tools/*.mjs'`。タスク5で直す）だけであることを確かめる。
     *   `node --test`・`node tools/check.mjs` を通す。
+*   **作業結果（実施）** :
+    *   5ファイルを `rm` で消した（ステージはオーケストレータがコミット時に行う）。`ls tools` は `check.mjs` だけ。
+    *   `git grep`（`oz`・`_log`・`_doc` を除く）の残りは `tools/check.mjs` の `../oz/tools/checkTokens.mjs`・`../oz/tools/checkScan.mjs` の import・JSDoc の型（エンジンの方を指すもの）だけ。`PROJECT_ARCHITECTURE.md` には当たりが出なかった（`'tools/*.mjs'` の書き方は上の語に当たらない。タスク5で3章のコマンドを直す）。
+    *   結果：`node --test`（408 件すべて通る）・`node tools/check.mjs`（`check: OK（107 ファイル）`、終了コード 0）。変更した `.js`・`.mjs` は無い（削除のみ）。
+    *   開発資料への影響：追加なし。
 
 ### タスク3: 標準の決まりの違反を直す（要件4。違反が出たときだけ）
 *   **作業内容（計画）** :
