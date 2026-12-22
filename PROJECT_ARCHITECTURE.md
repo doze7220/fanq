@@ -54,7 +54,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
   * `js/rules/` → `js/rules/`・`js/tuning.js`
   * `test/` → `js/rules/`・`js/view/`（`oz` を import しないものだけ）・`js/tuning.js`・`tools/check.mjs`・`node:*`
   * `tools/check.mjs` → `oz/tools/`・`node:*` だけ（ゲーム側の `js/` と `test/` は `oz/tools/` を import しない）
-* `index.html` が読むのは `js/main.js`・`oz/`・`assets/` だけ。`test/`・`tools/` を読まない。
+* `index.html` が読むのは `js/main.js`・`oz/index.js`・`assets/` だけ。`test/`・`tools/` を読まない。
 * `index.html` の import map は `oz`（→ `oz/index.js`）と `assets/`（→ `assets/`）の2つで、上の `oz`・`assets/` はこの名前で import する。ゲーム側は `oz/three`・`three` を import しない。
 
 ---
