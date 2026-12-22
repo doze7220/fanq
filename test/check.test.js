@@ -99,6 +99,9 @@ test('index.html が読んでよい範囲: 許可の外', () => {
   assert.equal(htmlCount('<script type="importmap">{"imports":{"x":"./js/rules/a.js"}}</script>\n'), 1);
   assert.equal(htmlCount('<script type="module" src="./js/names.js"></script>\n'), 1);
   assert.equal(htmlCount('<script type="module" src="./_doc/a.js"></script>\n'), 1);
+  for (const ref of ['./js/other.js', './README.md', './other/a.js', './oz/src/Engine.js']) {
+    assert.equal(htmlCount(`<script type="module" src="${ref}"></script>\n`), 1, ref);
+  }
 });
 
 test('責務の持ち主: 乱数', () => {
@@ -113,6 +116,18 @@ test('責務の持ち主: URL の読み取り', () => {
   assert.equal(count('js/main.js', 'const a = location.search;\n', OWNER), 0);
   assert.equal(count('js/scenes/a.js', 'const a = new URLSearchParams(x);\n', OWNER), 1);
   assert.equal(count('js/main.js', 'const a = new URLSearchParams(x);\n', OWNER), 0);
+});
+
+test('責務の持ち主: キーコード', () => {
+  for (const code of ['KeyA', 'ArrowLeft', 'Enter']) {
+    assert.equal(count('js/scenes/a.js', `const a = '${code}';\n`, OWNER), 1, code);
+  }
+  assert.equal(count('js/view/a.js', "const a = 'KeyA';\n", OWNER), 1);
+  assert.equal(count('js/rules/a.js', "const a = 'KeyA';\n", OWNER), 1);
+  assert.equal(count('js/keymap.js', "const a = 'KeyA';\n", OWNER), 0);
+  assert.equal(count('js/scenes/a.js', "const a = 'Keyboard';\n", OWNER), 0);
+  assert.equal(count('js/scenes/a.js', "// 'KeyA'\n", OWNER), 0);
+  assert.equal(count('test/a.test.js', "const a = 'KeyA';\n", OWNER), 0);
 });
 
 test('責務の持ち主: 名前の値', () => {

@@ -12,14 +12,14 @@
  *  - 標準の決まり（oz/tools/checkGame.mjs。localStorage・AudioContext・基礎処理・時間の取得・window への追加の語、エンジンの入口以外の import、
  *    HTML の tools/・oz/tools/ への参照）と同じ語の行を表に書かない（二重に出る）。標準の決まりは表で外せない
  *    （GAME_SCOPE を狭める・SKIP_PATHS に入れる・SOURCE_ROOTS から外すことで逃がさない）。
- *  - 開発資料1章の import の向き・フォルダを変えたら DEPENDENCIES・HTML_FORBIDDEN_REFS。
- *    js/ 直下にファイルを足したら HTML_FORBIDDEN_REFS に足す（拒否の一覧で js/main.js 以外を1つで書けないため）。
+ *  - 開発資料1章の import の向き・フォルダを変えたら DEPENDENCIES・HTML_ALLOWED_REFS。
  *  - 検査するフォルダ（SOURCE_ROOTS）を足したら、HEAD・DOC_COMMENTS・SAMPLE_MARKERS の範囲と GAME_SCOPE（標準の決まりを当てるか）に
  *    そのフォルダを入れるかを見直す。
- *  - 開発資料2章の責務の持ち主を足す・移したら FORBIDDEN_TOKENS の「責務の持ち主」の行（名前の値の置き場なら NAMES）。
+ *  - 開発資料2章の責務の持ち主を足す・移したら FORBIDDEN_TOKENS の「責務の持ち主」の行（名前の値の置き場なら NAMES、
+ *    決まった形の文字列（キーコードなど）の持ち主なら FORBIDDEN_LITERALS）。
  *  - 憲法3章を変えたら FORBIDDEN_TOKENS の該当の行とこのコメントの「検査しないもの」。
  *    サンプルコードの目印の範囲と文字は SAMPLE_MARKERS、責務定義の印・行数・範囲は HEAD。
- *  - index.html の import map を変えたら IMPORT_MAP（3D の層を使い始めて oz/three・three を足すときも）。
+ *  - index.html の import map を変えたら IMPORT_MAP（3D の層を使い始めて oz/three・three を足すときも）。HTML_ALLOWED_REFS も見直す。
  *  - 開発資料の大きさの目安・本文の始まりの見出しの形・分冊の名前を変えたら DOC_FILES。
  *  - 自動テストの名前の規則を変えたら TEST_PLACEMENT。ドキュメントコメントの範囲（定数まで求める場所）を変えたら DOC_COMMENTS。
  *    ルートの HTML の入口を足したら HTML_FILES。.js・.mjs 以外の拡張子のソースを置くことにしたら SOURCE_EXTENSIONS。
@@ -41,8 +41,6 @@
  *    エンジンの編集禁止・エンジンの内部を読むことの禁止は、.claude/settings.json と指紋の照合が守る（oz/CHECK.md の「エンジンの標準の決まり」の表）。
  *  - oz/ と tools/ は集めない（oz/ が書き換わっていないことは指紋の照合、tools/check.mjs の責務定義・JSDoc・import の向き
  *    （oz/tools/・node:* だけ）は監査で見る）。
- *  - index.html の参照先: 拒否の一覧で書けないもの（js/ 直下に新しく足したファイル、ルートのファイル（開発資料・README.md など）、
- *    層の地図に無いフォルダへの参照）。
  *  - 各ファイルの責務定義に書いた個別の import の制限（開発資料の層の地図の範囲だけを表にしている）。
  *  - test/ は GAME_SCOPE に入れないので、標準の決まり（語・oz/ の内部の import の拒否）は test/ に当たらない
  *    （持ち主のテストが偽の localStorage などを変数名に使うため）。FANQ の責務の持ち主の行も js/ だけ。
@@ -60,8 +58,9 @@
  *  - 順位と勝ち数・負け数（js/rules/ranking.js の recordFight）とファイトの決着の受け取り（js/rules/fightSettlement.js の settleFight）の持ち主の外での計算: 決まった語・文字列が無く、コードから判定できないため。監査で見る。
  *  - NPC ごとの値と人の名前の表（js/rules/roster.js の npcProfile・NPC_NAMES）の持ち主の外での表の引き方: 名前は文字列の表で語として見分けられず、頭のよさの表（NPC_SMARTS）の語だけを見ても名前・ステータスの引き直しを拾えないため。監査で見る。
  *  - 乱数: Math['random'] のような括弧の書き方・Math の別名を経由した呼び出し・crypto 以外の名前を経由した getRandomValues。
- *  - キーコード: キーコードの持ち主（js/keymap.js）の外でのキーコードの直書きは、検査の口が無い（oz/tools の表に文字列の中身を見る項目が無く、
- *    FORBIDDEN_TOKENS はリテラルの中身を空白にしたコードに当てる）ので、監査で見る。
+ *  - キーコード: 式に入れていないキーコード（Comma・Slash・Home・Delete など、別の意味の語と見分けにくいもの）、
+ *    KeyboardEvent.key の形の値（'a'・' ' など）、組み立てた文字列と ${} を含むテンプレート、test/。
+ *    別の意味でたまたま同じ文字列（例: 表示の文字 'Enter'）を書いた場合は違反になる。
  *  - 名前の値の直書き: 組み立てた文字列、タグ付きテンプレート（集めず、違反にもしない）、名前の値の置き場（js/names.js）の三項演算子の値（名前の値として集めない）、test/。別の意味でたまたま同じ文字列を書いた場合は違反になる。
  *  - コメント・文字列・テンプレートリテラル・正規表現リテラルの中の語と動的 import の細かい対象外は、oz/tools/checkGame.mjs の「検査しないもの」に書いてある。
  *  - 各検査の細かい対象外は、oz/tools/check*.mjs の各関数の JSDoc「対象にしないもの」に書いてある。開発資料の検査は ``` の囲み・`>` の引用・横線で項目を区切る。
@@ -75,6 +74,7 @@ import { assignTo } from '../oz/tools/checkTokens.mjs';
  * 項目は oz/tools/checkRunner.mjs の表の型に、標準の決まりを当てる範囲 GAME_SCOPE を足したもの。
  * 範囲の指定（scope・allowedIn・from・allow など）は、ルートからのパスの glob（`**` は `/` を含む任意の並び、`*` は `/` を含まない任意の並び）。
  * FORBIDDEN_TOKENS の patterns は、コメント・リテラルを空白にしたコードに `g` 付きで当てる。
+ * FORBIDDEN_LITERALS の patterns は、文字列リテラルの中身の全体に当てる。
  * @type {Readonly<Object>}
  */
 export const RULES = defineRules({
@@ -86,11 +86,8 @@ export const RULES = defineRules({
   GAME_SCOPE: ['js/**'],
   /** ルートの HTML のうち検査するもの。 */
   HTML_FILES: ['index.html'],
-  /**
-   * index.html が参照してはいけない先（tools/**・oz/tools/** は標準の決まりが足す）。
-   * 開発資料1章の「読むのは js/main.js・oz/・assets/ だけ」を、層の地図のフォルダ・ファイルの拒否で写したもの。
-   */
-  HTML_FORBIDDEN_REFS: ['js/*/**', 'js/tuning.js', 'js/names.js', 'js/keymap.js', 'test/**', '.claude/**', '_doc/**', '_log/**'],
+  /** index.html が参照してよい先の許可の一覧（tools/**・oz/tools/** の拒否は標準の決まりが足す）。 */
+  HTML_ALLOWED_REFS: ['js/main.js', 'oz/index.js', 'assets/**'],
   /** index.html の import map と同じ置き換え。index.html に無い oz/three・three は書かない（js/ から import すると解決できない指定として違反になる）。 */
   IMPORT_MAP: { 'oz': 'oz/index.js', 'assets/': 'assets/' },
   /** import の向き（開発資料1章）。上から順に、import する側のパスに最初に合った行を使う（どの行にも合わないファイルは見ない）。 */
@@ -138,6 +135,18 @@ export const RULES = defineRules({
       allowedIn: [],
       patterns: [assignTo(/(?<![\w$])globalThis\s*\.\s*(?!window(?![\w$]))[\w$]+/)],
       message: 'window 以外のグローバルには代入できません',
+    },
+  ],
+  /** 決まった場所の外で書いてはいけない文字列（文字列リテラルの中身の全体）。1行が1つの決まり。 */
+  FORBIDDEN_LITERALS: [
+    {
+      rule: '責務の持ち主',
+      scope: ['js/**'],
+      allowedIn: ['js/keymap.js'],
+      patterns: [
+        /(?:Key[A-Z]|Digit[0-9]|Numpad[0-9A-Za-z]+|Arrow(?:Up|Down|Left|Right)|F(?:[1-9]|1[0-2])|(?:Shift|Control|Alt|Meta)(?:Left|Right)|Space|Enter|Escape|Tab|Backspace)/,
+      ],
+      message: 'キーコードは js/keymap.js だけが持ちます',
     },
   ],
   /** 名前の値（置き場のファイルと、直書きを見張る範囲、違反の決まりの名前、直書きを許す文字列）。 */
