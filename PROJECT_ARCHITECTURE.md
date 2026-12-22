@@ -29,6 +29,7 @@ AIは新規にファイルを作成、あるいはログを記録する際、必
 │   └── view/       描画の部品（ドット絵のデータと焼き付け・カメラ・奥行きの順の描画・街と人の描き方など、シーンが描くときに使うもの。1つのシーンだけが使うものも置く）
 ├── oz/             OZ Engine（配布物。変更しない）
 │   ├── README.md   oz/ の入口の資料（読む順番・読んでよい所）
+│   ├── SETUP.md・CHECK.md  導入と更新の手順・決まりの検査の表の書き方
 │   ├── ENGINE_API.md・ENGINE_API_UI.md・ENGINE_API_THREE.md  エンジンの使い方（本体・UI 部品・3D の層）
 │   ├── VERSION・FINGERPRINTS.txt  版と指紋の一覧
 │   ├── index.js    エンジンの入口（import map の oz）
